@@ -28,6 +28,7 @@ import xiaozhi.modules.knowledge.rag.KnowledgeBaseAdapter;
 import xiaozhi.modules.knowledge.rag.KnowledgeBaseAdapterFactory;
 import xiaozhi.modules.knowledge.service.KnowledgeBaseService;
 import xiaozhi.modules.model.dao.ModelConfigDao;
+import xiaozhi.modules.model.dto.ModelBasicInfoDTO;
 import xiaozhi.modules.model.entity.ModelConfigEntity;
 import xiaozhi.modules.model.service.ModelConfigService;
 import xiaozhi.modules.security.user.SecurityUser;
@@ -210,7 +211,7 @@ public class KnowledgeBaseServiceImpl extends BaseServiceImpl<KnowledgeBaseDao, 
         try {
             // 若未指定 RAG 模型，自动使用系统默认
             if (StringUtils.isBlank(dto.getRagModelId())) {
-                List<ModelConfigEntity> models = getRAGModels();
+                List<ModelBasicInfoDTO> models = getRAGModels();
                 if (models != null && !models.isEmpty()) {
                     dto.setRagModelId(models.get(0).getId());
                 } else {
@@ -459,13 +460,14 @@ public class KnowledgeBaseServiceImpl extends BaseServiceImpl<KnowledgeBaseDao, 
     }
 
     @Override
-    public List<ModelConfigEntity> getRAGModels() {
-        return modelConfigDao.selectList(new QueryWrapper<ModelConfigEntity>()
-                .select("id", "model_name", "config_json") // Explicitly select needed fields
+    public List<ModelBasicInfoDTO> getRAGModels() {
+        List<ModelConfigEntity> models = modelConfigDao.selectList(new QueryWrapper<ModelConfigEntity>()
+                .select("id", "model_name")
                 .eq("model_type", Constant.RAG_CONFIG_TYPE)
                 .eq("is_enabled", 1)
                 .orderByDesc("is_default")
                 .orderByDesc("create_date"));
+        return ConvertUtils.sourceToTarget(models, ModelBasicInfoDTO.class);
     }
 
     // --- Helpers ---
