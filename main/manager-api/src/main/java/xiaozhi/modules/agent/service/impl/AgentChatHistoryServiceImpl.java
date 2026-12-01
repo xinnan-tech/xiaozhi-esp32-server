@@ -1,6 +1,7 @@
 package xiaozhi.modules.agent.service.impl;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -64,7 +65,11 @@ public class AgentChatHistoryServiceImpl extends CrudRepository<AiAgentChatHisto
         List<AgentChatSessionDTO> records = result.getRecords().stream().map(map -> {
             AgentChatSessionDTO dto = new AgentChatSessionDTO();
             dto.setSessionId((String) map.get("session_id"));
-            dto.setCreatedAt((LocalDateTime) map.get("created_at"));
+            LocalDateTime createdAt = (LocalDateTime) map.get("created_at");
+            dto.setCreatedAt(createdAt);
+            if (createdAt != null) {
+                dto.setCreatedAtTimestamp(createdAt.atZone(ZoneOffset.UTC).toInstant().toEpochMilli());
+            }
             dto.setChatCount(((Number) map.get("chat_count")).intValue());
             dto.setTitle(agentChatTitleService.getTitleBySessionId(dto.getSessionId()));
             return dto;
