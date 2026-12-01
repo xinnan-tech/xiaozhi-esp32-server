@@ -20,6 +20,11 @@ public class AgentChatSessionDTO {
     private LocalDateTime createdAt;
 
     /**
+     * 会话时间（UTC毫秒时间戳，供前端按本地时区显示）
+     */
+    private Long createdAtTimestamp;
+
+    /**
      * 聊天条数
      */
     private Integer chatCount;

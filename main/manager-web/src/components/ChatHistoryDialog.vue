@@ -21,7 +21,7 @@
                     :class="{ active: currentSessionId === session.sessionId }" @click="selectSession(session)">
                     <img :src="getUserAvatar(session.sessionId)" class="avatar" />
                     <div class="session-info">
-                        <div class="session-time">{{ session.title || formatTime(session.createdAt) }}</div>
+                        <div class="session-time">{{ session.title || session.timeText }}</div>
                         <div class="message-count">{{ session.chatCount > 99 ? '99' : session.chatCount }}</div>
                     </div>
                 </div>
@@ -87,6 +87,7 @@
 
 <script>
 import { debounce } from '@/utils'
+import { formatCreateDate } from '@/utils/deviceTime.mjs';
 import Api from '@/apis/api';
 import CustomDialog from '@/components/CustomDialog.vue';
 import MacAddressMask from '@/components/MacAddressMask.vue';
@@ -261,7 +262,10 @@ export default {
 
             Api.agent.getAgentSessions(this.agentId, params, (res) => {
                 if (res.data && res.data.data && Array.isArray(res.data.data.list)) {
-                    const list = res.data.data.list;
+                    const list = res.data.data.list.map(session => ({
+                        ...session,
+                        timeText: formatCreateDate(session.createdAtTimestamp, session.createdAt, ts => this.formatTime(ts)),
+                    }));
                     this.hasMore = list.length === this.limit;
 
                     this.sessions = [...this.sessions, ...list];
@@ -307,6 +311,9 @@ export default {
             }, 200);
         },
         formatTime(timestamp) {
+            if (timestamp === null || timestamp === undefined) {
+                return '';
+            }
             const date = new Date(timestamp);
             const now = new Date();
             const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
