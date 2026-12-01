@@ -156,7 +156,16 @@ class ServerMCPManager:
                     config = self.load_config()
                     if client_name in config:
                         client = ServerMCPClient(config[client_name])
-                        await client.initialize(logging_callback=self.logging_callback)
+                        try:
+                            # 与首次初始化一致，避免翻页卡住时挂死重试路径
+                            await asyncio.wait_for(
+                                client.initialize(logging_callback=self.logging_callback),
+                                timeout=10,
+                            )
+                        except Exception:
+                            # 失败时关掉刚建的 client，否则 worker 与 stdio 子进程无人回收
+                            await client.cleanup()
+                            raise
                         self.clients[client_name] = client
                         target_client = client
                         logger.bind(tag=TAG).info(
