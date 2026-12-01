@@ -1,7 +1,10 @@
 package xiaozhi.modules.knowledge.service.impl;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,6 +29,7 @@ import lombok.extern.slf4j.Slf4j;
 import xiaozhi.common.exception.ErrorCode;
 import org.springframework.util.CollectionUtils;
 import xiaozhi.common.exception.RenException;
+import xiaozhi.modules.knowledge.dto.KnowledgeBaseDTO;
 import xiaozhi.modules.knowledge.dto.KnowledgeFilesDTO;
 import xiaozhi.modules.knowledge.dto.document.ChunkDTO;
 import xiaozhi.modules.knowledge.dto.document.RetrievalDTO;
@@ -40,6 +44,7 @@ import xiaozhi.modules.knowledge.rag.KnowledgeBaseAdapter;
 import xiaozhi.modules.knowledge.rag.KnowledgeBaseAdapterFactory;
 import xiaozhi.modules.knowledge.service.KnowledgeBaseService;
 import xiaozhi.modules.knowledge.service.KnowledgeFilesService;
+import xiaozhi.modules.security.user.SecurityUser;
 
 @Service
 @Slf4j
@@ -491,7 +496,8 @@ public class KnowledgeFilesServiceImpl extends BaseServiceImpl<DocumentDao, Docu
             throw new RenException(ErrorCode.RAG_DATASET_ID_AND_MODEL_ID_NOT_NULL);
         }
 
-        List<String> documentIds = req.getIds();
+        List<String> documentIds = dedupeIds(req.getIds(), "文档");
+        req.setIds(documentIds);
         log.info("=== 开始批量删除文档: datasetId={}, count={} ===", datasetId, documentIds.size());
 
         // 1. 批量权限与状态预审
@@ -718,16 +724,147 @@ public class KnowledgeFilesServiceImpl extends BaseServiceImpl<DocumentDao, Docu
         }
     }
 
-    @Override
-    public RetrievalDTO.ResultVO retrievalTest(RetrievalDTO.TestReq req) {
-        if (CollectionUtils.isEmpty(req.getDatasetIds())) {
-            throw new RenException("未指定召回测试的知识库");
+    /**
+     * 召回请求的 ID 数量上限，挡住整串 list 进 IN 查询造成的资源放大。
+     */
+    private static final int MAX_BATCH_IDS = 100;
+
+    /**
+     * 去重，不限长。文档批量删除会一次带上整库文档。
+     */
+    private List<String> dedupeIds(List<String> ids, String label) {
+        if (CollectionUtils.isEmpty(ids)) {
+            throw new RenException(ErrorCode.NOT_NULL, label);
+        }
+        List<String> distinct = ids.stream().filter(StringUtils::isNotBlank).distinct().toList();
+        if (distinct.isEmpty()) {
+            throw new RenException(ErrorCode.NOT_NULL, label);
+        }
+        return distinct;
+    }
+
+    /**
+     * 去重 + 限长，空值给出可读错误。
+     */
+    private List<String> normalizeIds(List<String> ids, String label) {
+        List<String> distinct = dedupeIds(ids, label);
+        if (distinct.size() > MAX_BATCH_IDS) {
+            throw new RenException(ErrorCode.PARAM_VALIDATE_FAILED, label + "数量超过上限 " + MAX_BATCH_IDS);
+        }
+        return distinct;
+    }
+
+    /**
+     * 校验 document_id 归属。影子表 dataset_id 存的是 RAG 侧 id，allowedDatasetIds 必须同空间。
+     */
+    private void validateDocumentIds(List<String> documentIds, Collection<String> allowedDatasetIds) {
+        if (CollectionUtils.isEmpty(documentIds)) {
+            return;
+        }
+        Map<String, String> datasetByDocument = new HashMap<>();
+        for (DocumentEntity entity : documentDao.selectList(
+                new QueryWrapper<DocumentEntity>().in("document_id", documentIds))) {
+            datasetByDocument.putIfAbsent(entity.getDocumentId(), entity.getDatasetId());
+        }
+        for (String documentId : documentIds) {
+            String ownerDatasetId = datasetByDocument.get(documentId);
+            // 影子表查不到就无法确认归属，一律拒绝
+            if (ownerDatasetId == null) {
+                throw new RenException(ErrorCode.PARAM_VALIDATE_FAILED, "文档不存在或未同步");
+            }
+            if (!allowedDatasetIds.contains(ownerDatasetId)) {
+                throw new RenException(ErrorCode.NO_PERMISSION);
+            }
+        }
+    }
+
+    /**
+     * 服务端身份指纹：type + base_url + api_key。仅内存比较，不进日志与异常信息。
+     */
+    private String ragServerFingerprint(Map<String, Object> config) {
+        String baseUrl = configValue(config, "base_url", "baseUrl");
+        String apiKey = configValue(config, "api_key", "apiKey");
+        if (StringUtils.isBlank(baseUrl)) {
+            throw new RenException(ErrorCode.RAG_API_ERROR_URL_NULL);
+        }
+        if (StringUtils.isBlank(apiKey)) {
+            throw new RenException(ErrorCode.RAG_API_ERROR_API_KEY_NULL);
+        }
+        String type = config.get("type") == null ? "" : String.valueOf(config.get("type"));
+        return type + "\u0001" + baseUrl.trim() + "\u0001" + apiKey.trim();
+    }
+
+    /**
+     * 兼容 snake_case / camelCase 两套键名。
+     */
+    private String configValue(Map<String, Object> config, String snakeKey, String camelKey) {
+        Object value = config.containsKey(snakeKey) ? config.get(snakeKey) : config.get(camelKey);
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    private Map<String, Object> getRetrievalConfig(List<String> requestedIds, RetrievalDTO.TestReq req) {
+        Long userId = SecurityUser.getUserId();
+        // 请求 id 可能是 dataset_id 或本地主键，一次查询同时完成归属校验与归一化
+        Map<String, KnowledgeBaseDTO> byRequestId = new HashMap<>();
+        for (KnowledgeBaseDTO dataset : knowledgeBaseService.getByDatasetIdList(requestedIds)) {
+            if (dataset.getId() != null) {
+                byRequestId.put(dataset.getId(), dataset);
+            }
+            if (dataset.getDatasetId() != null) {
+                byRequestId.put(dataset.getDatasetId(), dataset);
+            }
         }
 
-        log.info("=== 开始召回测试: req={} ===", req);
+        List<String> datasetIds = new ArrayList<>();
+        Set<String> modelIds = new LinkedHashSet<>();
+        for (String requestedId : requestedIds) {
+            KnowledgeBaseDTO dataset = byRequestId.get(requestedId);
+            if (userId == null || dataset == null || StringUtils.isBlank(dataset.getDatasetId())
+                    || !userId.equals(dataset.getCreator())) {
+                throw new RenException(ErrorCode.NO_PERMISSION);
+            }
+            if (StringUtils.isBlank(dataset.getRagModelId())) {
+                throw new RenException(ErrorCode.RAG_CONFIG_NOT_FOUND);
+            }
+            if (!datasetIds.contains(dataset.getDatasetId())) {
+                datasetIds.add(dataset.getDatasetId());
+            }
+            modelIds.add(dataset.getRagModelId());
+        }
+
+        // 回写归一化后的 id，供后续文档归属校验使用
+        req.setDatasetIds(datasetIds);
+
+        // 一次检索只用一份配置，同实例多配置可联合检索
+        Map<String, Object> ragConfig = null;
+        String fingerprint = null;
+        for (String modelId : modelIds) {
+            Map<String, Object> config = knowledgeBaseService.getRAGConfig(modelId);
+            String current = ragServerFingerprint(config);
+            if (ragConfig == null) {
+                ragConfig = config;
+                fingerprint = current;
+            } else if (!fingerprint.equals(current)) {
+                throw new RenException(ErrorCode.PARAMS_GET_ERROR);
+            }
+        }
+        return ragConfig;
+    }
+
+    @Override
+    public RetrievalDTO.ResultVO retrievalTest(RetrievalDTO.TestReq req) {
+        // 参数与归属校验放在 try 外，避免 4xx 被记成 RAG 调用失败
+        List<String> requestedIds = normalizeIds(req.getDatasetIds(), "知识库");
+        if (!CollectionUtils.isEmpty(req.getDocumentIds())) {
+            req.setDocumentIds(normalizeIds(req.getDocumentIds(), "文档"));
+        }
+
+        log.info("=== 开始召回测试: datasetIds={}, question={} ===", requestedIds, req.getQuestion());
+
+        Map<String, Object> ragConfig = getRetrievalConfig(requestedIds, req);
+        validateDocumentIds(req.getDocumentIds(), req.getDatasetIds());
 
         try {
-            Map<String, Object> ragConfig = knowledgeBaseService.getRAGConfigByDatasetId(req.getDatasetIds().get(0));
             KnowledgeBaseAdapter adapter = KnowledgeBaseAdapterFactory.getAdapter(extractAdapterType(ragConfig),
                     ragConfig);
 
