@@ -6,6 +6,7 @@ set -uo pipefail
 REPORT_DIR="${1:-target/surefire-reports}"
 
 WATCHED=(
+  "xiaozhi.modules.agent.service.impl.AgentChatTimestampIntegrationTest"
   "xiaozhi.modules.device.DeviceTest"
   "xiaozhi.modules.model.service.impl.ModelConfigPersistenceTest"
   "xiaozhi.modules.sys.loginControllerTest"
