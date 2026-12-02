@@ -21,7 +21,7 @@
                     :class="{ active: currentSessionId === session.sessionId }" @click="selectSession(session)">
                     <img :src="getUserAvatar(session.sessionId)" class="avatar" />
                     <div class="session-info">
-                        <div class="session-time">{{ session.title || formatTime(session.createdAt) }}</div>
+                        <div class="session-time">{{ session.title || session.timeText }}</div>
                         <div class="message-count">{{ session.chatCount > 99 ? '99' : session.chatCount }}</div>
                     </div>
                 </div>
@@ -87,6 +87,7 @@
 
 <script>
 import { debounce } from '@/utils'
+import { parseLegacyDate, parseTimestamp } from '@/utils/deviceTime.mjs';
 import Api from '@/apis/api';
 import CustomDialog from '@/components/CustomDialog.vue';
 import MacAddressMask from '@/components/MacAddressMask.vue';
@@ -152,31 +153,29 @@ export default {
             if (!this.messages || this.messages.length === 0) return [];
 
             const result = [];
-            const TIME_INTERVAL = 60 * 1000; // 1分钟的时间间隔（毫秒）
+            const TIME_INTERVAL = 60 * 1000;
 
-            // 添加第一条消息的时间标记
-            if (this.messages[0]) {
+            const firstTime = this.timestampOf(this.messages[0]);
+            if (firstTime !== null) {
                 result.push({
                     type: 'time',
-                    content: this.formatTime(this.messages[this.messages.length - 1].createdAt),
+                    content: this.formatTime(firstTime),
                     id: `time-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
                 });
             }
 
-            // 处理消息列表
             for (let i = 0; i < this.messages.length; i++) {
                 const currentMessage = this.messages[i];
                 result.push(currentMessage);
 
-                // 检查是否需要添加时间标记
                 if (i < this.messages.length - 1) {
-                    const currentTime = new Date(currentMessage.createdAt).getTime();
-                    const nextTime = new Date(this.messages[i + 1].createdAt).getTime();
+                    const currentTime = this.timestampOf(currentMessage);
+                    const nextTime = this.timestampOf(this.messages[i + 1]);
 
-                    if (nextTime - currentTime > TIME_INTERVAL) {
+                    if (currentTime !== null && nextTime !== null && nextTime - currentTime > TIME_INTERVAL) {
                         result.push({
                             type: 'time',
-                            content: this.formatTime(this.messages[i + 1].createdAt),
+                            content: this.formatTime(nextTime),
                             id: `time-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
                         });
                     }
@@ -261,7 +260,10 @@ export default {
 
             Api.agent.getAgentSessions(this.agentId, params, (res) => {
                 if (res.data && res.data.data && Array.isArray(res.data.data.list)) {
-                    const list = res.data.data.list;
+                    const list = res.data.data.list.map(session => ({
+                        ...session,
+                        timeText: this.formatTime(this.timestampOf(session)),
+                    }));
                     this.hasMore = list.length === this.limit;
 
                     this.sessions = [...this.sessions, ...list];
@@ -306,7 +308,18 @@ export default {
                 }
             }, 200);
         },
+        /** 取毫秒时间戳；缺失时回退旧墙钟字段 */
+        timestampOf(record) {
+            if (!record) {
+                return null;
+            }
+            const timestamp = parseTimestamp(record.createdAtTimestamp);
+            return timestamp !== null ? timestamp : parseLegacyDate(record.createdAt);
+        },
         formatTime(timestamp) {
+            if (timestamp === null || timestamp === undefined) {
+                return '';
+            }
             const date = new Date(timestamp);
             const now = new Date();
             const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());

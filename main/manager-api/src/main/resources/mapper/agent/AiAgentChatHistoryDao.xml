@@ -22,6 +22,24 @@
     created_at, updated_at
   </sql>
 
+  <resultMap id="SessionPageResultMap" type="xiaozhi.modules.agent.dto.AgentChatSessionDTO">
+    <result column="session_id" property="sessionId" />
+    <!-- 由类型处理器按连接时区还原绝对时刻 -->
+    <result column="created_at" property="createdAtTimestamp"
+      typeHandler="xiaozhi.modules.agent.typehandler.TimestampToLongTypeHandler" />
+    <!-- 同一列映射一份墙钟时间，兼容旧客户端 -->
+    <result column="created_at" property="createdAt" />
+    <result column="chat_count" property="chatCount" />
+  </resultMap>
+
+  <select id="selectSessionPage" resultMap="SessionPageResultMap">
+    SELECT session_id, MAX(created_at) AS created_at, COUNT(*) AS chat_count
+    FROM ai_agent_chat_history
+    WHERE agent_id = #{agentId}
+    GROUP BY session_id
+    ORDER BY MAX(created_at) DESC
+  </select>
+
   <select id="getAudioIdsByAgentId" resultType="java.lang.String">
     SELECT DISTINCT audio_id
     FROM ai_agent_chat_history
