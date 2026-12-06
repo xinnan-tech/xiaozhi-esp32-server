@@ -39,6 +39,7 @@ export default {
                 sort: params.sort,
                 ttsModelId: params.ttsModelId,
                 ttsVoice: params.voiceCode,
+                voiceDescription: params.voiceDescription,
                 voiceDemo: params.voiceDemo || ''
             }))
             .success((res) => {
@@ -82,6 +83,7 @@ export default {
                 sort: params.sort,
                 ttsModelId: params.ttsModelId,
                 ttsVoice: params.voiceCode,
+                voiceDescription: params.voiceDescription,
                 voiceDemo: params.voiceDemo || ''
             }))
             .success((res) => {

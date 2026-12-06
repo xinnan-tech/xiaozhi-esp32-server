@@ -96,6 +96,7 @@ public class ConfigServiceImpl implements ConfigService {
                 null,
                 null,
                 null,
+                null,
                 agent.getVadModelId(),
                 agent.getAsrModelId(),
                 null,
@@ -145,12 +146,16 @@ public class ConfigServiceImpl implements ConfigService {
         String voice = null;
         String referenceAudio = null;
         String referenceText = null;
+        String voiceDescription = null;
         String language = null;
         TimbreDetailsVO timbre = timbreService.get(agent.getTtsVoiceId());
         if (timbre != null) {
             voice = timbre.getTtsVoice();
             referenceAudio = timbre.getReferenceAudio();
             referenceText = timbre.getReferenceText();
+            if (Objects.equals(timbre.getTtsModelId(), agent.getTtsModelId())) {
+                voiceDescription = StringUtils.trimToNull(timbre.getVoiceDescription());
+            }
             // 优先使用用户选择的语言，如果没有则使用音色支持的第一个语言
             if (StringUtils.isNotBlank(agent.getTtsLanguage())) {
                 language = agent.getTtsLanguage();
@@ -228,6 +233,7 @@ public class ConfigServiceImpl implements ConfigService {
                 voice,
                 referenceAudio,
                 referenceText,
+                voiceDescription,
                 language,
                 agent.getTtsVolume(),
                 agent.getTtsRate(),
@@ -407,6 +413,7 @@ public class ConfigServiceImpl implements ConfigService {
      * @param voice          音色
      * @param referenceAudio 参考音频路径
      * @param referenceText  参考文本
+     * @param voiceDescription 声音描述
      * @param vadModelId     VAD模型ID
      * @param asrModelId     ASR模型ID
      * @param llmModelId     LLM模型ID
@@ -422,6 +429,7 @@ public class ConfigServiceImpl implements ConfigService {
             String voice,
             String referenceAudio,
             String referenceText,
+            String voiceDescription,
             String language,
             Integer ttsVolume,
             Integer ttsRate,
@@ -459,23 +467,28 @@ public class ConfigServiceImpl implements ConfigService {
                 typeConfig.put(model.getId(), model.getConfigJson());
                 // 如果是TTS类型，添加private_voice属性
                 if ("TTS".equals(modelTypes[i])) {
+                    Map<String, Object> map = new HashMap<>(model.getConfigJson());
+                    typeConfig.put(model.getId(), map);
                     if (voice != null)
-                        ((Map<String, Object>) model.getConfigJson()).put("private_voice", voice);
+                        map.put("private_voice", voice);
+                    if (voiceDescription != null && "mimo".equals(map.get("type"))) {
+                        map.put("private_voice", StringUtils.defaultString(voice));
+                        map.put("voice_description", voiceDescription);
+                    }
                     if (referenceAudio != null)
-                        ((Map<String, Object>) model.getConfigJson()).put("ref_audio", referenceAudio);
+                        map.put("ref_audio", referenceAudio);
                     if (referenceText != null)
-                        ((Map<String, Object>) model.getConfigJson()).put("ref_text", referenceText);
+                        map.put("ref_text", referenceText);
                     if (language != null)
-                        ((Map<String, Object>) model.getConfigJson()).put("language", language);
+                        map.put("language", language);
                     if (ttsVolume != null)
-                        ((Map<String, Object>) model.getConfigJson()).put("ttsVolume", ttsVolume);
+                        map.put("ttsVolume", ttsVolume);
                     if (ttsRate != null)
-                        ((Map<String, Object>) model.getConfigJson()).put("ttsRate", ttsRate);
+                        map.put("ttsRate", ttsRate);
                     if (ttsPitch != null)
-                        ((Map<String, Object>) model.getConfigJson()).put("ttsPitch", ttsPitch);
+                        map.put("ttsPitch", ttsPitch);
 
                     // 火山引擎声音克隆需要替换resource_id
-                    Map<String, Object> map = (Map<String, Object>) model.getConfigJson();
                     if (Constant.VOICE_CLONE_HUOSHAN_DOUBLE_STREAM.equals(map.get("type"))) {
                         // 如果voice是”S_”开头的，使用seed-icl-1.0
                         if (voice != null && voice.startsWith("S_")) {

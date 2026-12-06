@@ -795,3 +795,26 @@ databaseChangeLog:
         - sqlFile:
             encoding: utf8
             path: classpath:db/changelog/202611181622.sql
+  - changeSet:
+      id: 202612061200-mimo-voice-description
+      author: JacobNg1
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: ai_tts_voice
+                columnName: voice_description
+      changes:
+        - addColumn:
+            tableName: ai_tts_voice
+            columns:
+              - column:
+                  name: voice_description
+                  type: VARCHAR(1000)
+  - changeSet:
+      id: 202612061200
+      author: JacobNg1
+      changes:
+        - sqlFile:
+            encoding: utf8
+            path: classpath:db/changelog/202612061200.sql

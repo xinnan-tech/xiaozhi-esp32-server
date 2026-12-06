@@ -1134,6 +1134,10 @@ export default {
 
   // Configuração de modelo TTS
   'ttsModel.select': 'Selecionar',
+  'ttsModel.voiceDescription': 'Descrição da voz',
+  'ttsModel.voiceDescriptionPlaceholder': 'Por exemplo, uma voz feminina jovem e acolhedora, com ritmo animado',
+  'ttsModel.mimoVoiceCodePlaceholder': 'Deixe em branco para criar a voz a partir da descrição',
+  'ttsModel.mimoVoiceRequired': 'Informe o nome, o idioma e um código ou uma descrição da voz',
   'ttsModel.voiceCode': 'Código da Voz',
   'ttsModel.voiceName': 'Nome da Voz',
   'ttsModel.languageType': 'Tipo de Idioma',

@@ -1102,6 +1102,18 @@ TTS:
     speed: 1
     output_dir: tmp/
     # language: "中文"  # 指定输出语种,如:中文、英语、日语、韩语等,请根据所选音色支持的语言进行设置,不填则默认为中文
+  MimoTTS:
+    type: mimo
+    api_key: ""
+    api_url: https://api.xiaomimimo.com/v1/chat/completions
+    model: mimo-v2.5-tts
+    voice: mimo_default
+    # 音色编码留空时，使用声音描述设计音色
+    voice_description: ""
+    style: ""
+    # 0–100，50 为原始音量
+    volume: 50
+    output_dir: tmp/
   CustomTTS:
     # 自定义的TTS接口服务，请求参数可自定义，可接入众多TTS服务
     # 以本地部署的KokoroTTS为例

@@ -2,6 +2,7 @@ package xiaozhi.modules.timbre.controller;
 
 import java.util.Map;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,9 +19,12 @@ import io.swagger.v3.oas.annotations.Parameters;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AllArgsConstructor;
 import xiaozhi.common.constant.Constant;
+import xiaozhi.common.exception.RenException;
 import xiaozhi.common.page.PageData;
 import xiaozhi.common.utils.Result;
 import xiaozhi.common.validator.ValidatorUtils;
+import xiaozhi.modules.model.entity.ModelConfigEntity;
+import xiaozhi.modules.model.service.ModelConfigService;
 import xiaozhi.modules.timbre.dto.TimbreDataDTO;
 import xiaozhi.modules.timbre.dto.TimbrePageDTO;
 import xiaozhi.modules.timbre.service.TimbreService;
@@ -38,6 +42,7 @@ import xiaozhi.modules.timbre.vo.TimbreDetailsVO;
 @Tag(name = "音色管理")
 public class TimbreController {
     private final TimbreService timbreService;
+    private final ModelConfigService modelConfigService;
 
     @GetMapping
     @Operation(summary = "分页查找")
@@ -65,7 +70,7 @@ public class TimbreController {
     @Operation(summary = "音色保存")
     @RequiresPermissions("sys:role:superAdmin")
     public Result<Void> save(@RequestBody TimbreDataDTO dto) {
-        ValidatorUtils.validateEntity(dto);
+        validateVoice(dto);
         timbreService.save(dto);
         return new Result<>();
     }
@@ -76,9 +81,25 @@ public class TimbreController {
     public Result<Void> update(
             @PathVariable String id,
             @RequestBody TimbreDataDTO dto) {
-        ValidatorUtils.validateEntity(dto);
+        validateVoice(dto);
         timbreService.update(id, dto);
         return new Result<>();
+    }
+
+    private void validateVoice(TimbreDataDTO dto) {
+        ValidatorUtils.validateEntity(dto);
+        if (StringUtils.isNotBlank(dto.getTtsVoice())) {
+            return;
+        }
+        ModelConfigEntity model = modelConfigService.getModelByIdFromCache(dto.getTtsModelId());
+        if (model == null || model.getConfigJson() == null || !"mimo".equals(model.getConfigJson().get("type"))) {
+            ValidatorUtils.validateEntity(dto, TimbreDataDTO.VoiceCodeRequired.class);
+            return;
+        }
+        if (StringUtils.isBlank(dto.getVoiceDescription())) {
+            throw new RenException("请填写音色编码或声音描述");
+        }
+        dto.setTtsVoice("");
     }
 
     @PostMapping("/delete")

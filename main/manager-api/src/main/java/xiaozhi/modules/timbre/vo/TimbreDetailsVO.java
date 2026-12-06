@@ -40,6 +40,8 @@ public class TimbreDetailsVO implements Serializable {
     @Schema(description = "音色编码")
     private String ttsVoice;
 
+    private String voiceDescription;
+
     @Schema(description = "音频播放地址")
     private String voiceDemo;
 
