@@ -79,7 +79,7 @@
                 </el-tooltip>
               </template>
               <!-- ARRAY -->
-              <el-input v-if="field.type === 'array'" type="textarea" v-model="currentFunction.params[field.key]"
+              <el-input v-if="field.type === 'array'" type="textarea" v-model="textCache[field.key]"
                 @change="val => handleParamChange(currentFunction, field.key, val)" />
 
               <!-- JSON -->
@@ -87,7 +87,8 @@
                 v-model="textCache[field.key]" @blur="flushJson(field)" />
 
               <!-- number -->
-              <el-input-number v-else-if="field.type === 'number'" :value="currentFunction.params[field.key]"
+              <el-input-number v-else-if="field.type === 'number'" :value="numberParamValue(field)"
+                :min="field.min" :max="field.max"
                 @change="val => handleParamChange(currentFunction, field.key, val)" />
 
               <!-- boolean -->
@@ -235,11 +236,12 @@ export default {
   watch: {
     currentFunction(newFn) {
       if (!newFn) return;
+      const params = (this.tempFunctions[newFn.name] || newFn).params;
       // 对每个字段，如果是 array 或 json，就在 textCache 里生成初始字符串
       newFn.fieldsMeta.forEach(f => {
-        const v = newFn.params[f.key];
+        const v = params[f.key];
         if (f.type === 'array') {
-          this.$set(this.textCache, f.key, Array.isArray(v) ? v.join('\n') : '');
+          this.$set(this.textCache, f.key, Array.isArray(v) ? v.join('\n') : (typeof v === 'string' ? v : ''));
         }
         else if (f.type === 'json') {
           try {
@@ -384,11 +386,19 @@ export default {
         this.currentFunction = tempFunc ? tempFunc : func;
       }
     },
+    numberParamValue(field) {
+      const draft = this.tempFunctions[this.currentFunction.name];
+      const value = (draft || this.currentFunction).params[field.key];
+      if (value != null && value !== '' && Number.isFinite(Number(value))) {
+        return Number(value);
+      }
+      return field.default == null ? undefined : Number(field.default);
+    },
     handleParamChange(func, key, value) {
       if (!this.tempFunctions[func.name]) {
-        this.tempFunctions[func.name] = JSON.parse(JSON.stringify(func));
+        this.$set(this.tempFunctions, func.name, JSON.parse(JSON.stringify(func)));
       }
-      this.tempFunctions[func.name].params[key] = value;
+      this.$set(this.tempFunctions[func.name].params, key, value);
     },
     handleCheckboxChange(func, checked) {
       if (checked) {
@@ -631,7 +641,7 @@ export default {
       margin-left: 0 !important;
       flex-grow: 1;
 
-      .el-input__inner {
+      > .el-input .el-input__inner {
         text-align: left;
         padding-left: 8px;
         width: 100%;
