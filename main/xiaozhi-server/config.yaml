@@ -153,6 +153,9 @@ plugins:
   get_news_from_newsnow:
     url: "https://newsnow.busiyi.world/api/s?id="
     news_sources: "澎湃新闻;百度热搜;财联社"
+  random_joke:
+    jokes: []
+    llm_probability: 20
   home_assistant:
     devices:
       - 客厅,玩具灯,switch.cuco_cn_460494544_cp1_on_p_2_1
@@ -277,6 +280,7 @@ Intent:
       - get_weather
       - get_news_from_newsnow
       - play_music
+      # - random_joke
   function_call:
     # 不需要动type
     type: function_call
@@ -290,6 +294,7 @@ Intent:
       # - search_from_ragflow
       # - get_news_from_chinanews
       - get_news_from_newsnow
+      # - random_joke
       # play_music是服务器自带的音乐播放，hass_play_music是通过home assistant控制的独立外部程序音乐播放
       # 如果用了hass_play_music，就不要开启play_music，两者只留一个
       - play_music
