@@ -14,7 +14,8 @@
           </el-table-column>
           <el-table-column :label="$t('ttsModel.voiceCode')" align="center">
             <template slot-scope="scope">
-              <el-input v-if="scope.row.editing" v-model="scope.row.voiceCode"></el-input>
+              <el-input v-if="scope.row.editing" v-model.trim="scope.row.voiceCode"
+                :placeholder="supportsVoiceDescription ? $t('ttsModel.mimoVoiceCodePlaceholder') : ''"></el-input>
               <span v-else>{{ scope.row.voiceCode }}</span>
             </template>
           </el-table-column>
@@ -28,6 +29,13 @@
             <template slot-scope="scope">
               <el-input v-if="scope.row.editing" v-model="scope.row.languageType"></el-input>
               <span v-else>{{ scope.row.languageType }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="supportsVoiceDescription" :label="$t('ttsModel.voiceDescription')" min-width="220">
+            <template slot-scope="scope">
+              <el-input v-if="scope.row.editing" v-model.trim="scope.row.voiceDescription" type="textarea"
+                :rows="2" maxlength="1000" :placeholder="$t('ttsModel.voiceDescriptionPlaceholder')"></el-input>
+              <span v-else>{{ scope.row.voiceDescription || '—' }}</span>
             </template>
           </el-table-column>
           <el-table-column v-if="!showReferenceColumns" :label="$t('ttsModel.preview')" align="center" class-name="audio-column">
@@ -169,6 +177,9 @@ export default {
     }
   },
   computed: {
+    supportsVoiceDescription() {
+      return this.modelConfig?.configJson?.type === 'mimo';
+    },
     filteredTtsModels() {
       return this.ttsModels.filter(model =>
         model.voiceName.toLowerCase().includes(this.searchQuery.toLowerCase())
@@ -211,6 +222,7 @@ export default {
             .map(item => ({
               id: item.id || '',
               voiceCode: item.ttsVoice || '',
+              voiceDescription: item.voiceDescription || '',
               voiceName: item.name || this.$t('ttsModel.unnamedVoice'),
               languageType: item.languages || '',
               remark: item.remark || '',
@@ -358,9 +370,11 @@ export default {
     },
 
     saveEdit(row) {
-      if (!row.voiceCode || !row.voiceName || !row.languageType) {
+      const hasVoice = row.voiceCode || (this.supportsVoiceDescription && row.voiceDescription);
+      if (!hasVoice || !row.voiceName || !row.languageType) {
         this.$message.error({
-          message: this.$t('ttsModel.voiceCodeNameLanguageRequired'),
+          message: this.$t(this.supportsVoiceDescription
+            ? 'ttsModel.mimoVoiceRequired' : 'ttsModel.voiceCodeNameLanguageRequired'),
           showClose: true
         });
         return;
@@ -370,6 +384,7 @@ export default {
         const params = {
           id: row.id,
           voiceCode: row.voiceCode,
+          voiceDescription: this.supportsVoiceDescription ? row.voiceDescription : undefined,
           voiceName: row.voiceName,
           languageType: row.languageType,
           remark: row.remark,
@@ -456,6 +471,7 @@ export default {
 
       const newRow = {
         voiceCode: '',
+        voiceDescription: '',
         voiceName: '',
         languageType: this.$t('editVoiceDialog.defaultLanguageType'),
         voiceDemo: '',

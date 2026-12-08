@@ -3,6 +3,7 @@ package xiaozhi.modules.timbre.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
@@ -14,6 +15,9 @@ import lombok.Data;
 @Data
 @Schema(description = "音色表信息")
 public class TimbreDataDTO {
+
+    public interface VoiceCodeRequired {
+    }
 
     @Schema(description = "语言")
     @NotBlank(message = "{timbre.languages.require}")
@@ -41,8 +45,12 @@ public class TimbreDataDTO {
     private String ttsModelId;
 
     @Schema(description = "音色编码")
-    @NotBlank(message = "{timbre.ttsVoice.require}")
+    @NotBlank(message = "{timbre.ttsVoice.require}", groups = VoiceCodeRequired.class)
     private String ttsVoice;
+
+    @Schema(description = "声音描述")
+    @Size(max = 1000)
+    private String voiceDescription;
 
     @Schema(description = "音频播放地址")
     private String voiceDemo;

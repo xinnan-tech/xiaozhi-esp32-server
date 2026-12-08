@@ -98,9 +98,7 @@ async def checkWakeupWords(conn: "ConnectionHandler", text):
     await send_tts_message(conn, "start")
 
     # 获取当前音色
-    voice = getattr(conn.tts, "voice", "default")
-    if not voice:
-        voice = "default"
+    voice = getattr(conn.tts, "wakeup_voice", None) or getattr(conn.tts, "voice", None) or "default"
 
     # 获取唤醒词回复配置
     response = wakeup_words_config.get_wakeup_response(voice)
@@ -164,7 +162,7 @@ async def wakeupWordsResponse(conn: "ConnectionHandler"):
             return
 
         # 获取当前音色
-        voice = getattr(conn.tts, "voice", "default")
+        voice = getattr(conn.tts, "wakeup_voice", None) or getattr(conn.tts, "voice", None) or "default"
 
         # 保留的 TTS 音频是文件路径而非 Opus 帧：直接转目标采样率 wav，跳过有损 Opus 往返
         if isinstance(tts_result, str):

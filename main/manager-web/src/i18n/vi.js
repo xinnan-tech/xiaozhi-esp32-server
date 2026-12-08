@@ -1134,6 +1134,10 @@ export default {
 
   // TTS Model Configuration Text
   'ttsModel.select': 'Chọn',
+  'ttsModel.voiceDescription': 'Mô tả giọng nói',
+  'ttsModel.voiceDescriptionPlaceholder': 'Ví dụ như giọng nữ trẻ, ấm áp và nói nhanh nhẹ',
+  'ttsModel.mimoVoiceCodePlaceholder': 'Để trống để tạo giọng nói từ mô tả',
+  'ttsModel.mimoVoiceRequired': 'Nhập tên, ngôn ngữ và mã giọng nói hoặc mô tả',
   'ttsModel.voiceCode': 'Mã giọng nói',
   'ttsModel.voiceName': 'Tên giọng nói',
   'ttsModel.languageType': 'Loại ngôn ngữ',
