@@ -42,21 +42,39 @@ class ASRProviderBase(ABC):
 
     # 有序处理ASR音频
     def asr_text_priority_thread(self, conn: "ConnectionHandler"):
+        def flush_pending():
+            # 补识别失败不能带走消费线程
+            try:
+                conn.flush_pending_voice_stop()
+            except Exception as e:
+                logger.bind(tag=TAG).error(
+                    f"补做语音停止失败: {str(e)}, 类型: {type(e).__name__}"
+                )
+
+        if conn.vad is None:
+            # handleAudioMessage 首行即调 vad.is_vad，没有 VAD 只能丢帧
+            logger.bind(tag=TAG).error("VAD 未加载，本连接的音频帧将全部丢弃")
+
         while not conn.stop_event.is_set():
             try:
                 message = conn.asr_audio_queue.get(timeout=1)
+                if conn.vad is None:
+                    continue
                 future = asyncio.run_coroutine_threadsafe(
                     handleAudioMessage(conn, message),
                     conn.loop,
                 )
                 future.result()
             except queue.Empty:
+                flush_pending()
                 continue
             except Exception as e:
                 logger.bind(tag=TAG).error(
                     f"处理ASR文本失败: {str(e)}, 类型: {type(e).__name__}, 堆栈: {traceback.format_exc()}"
                 )
                 continue
+            # 缓冲排空后再补一次 stop
+            flush_pending()
 
     # 接收音频
     async def receive_audio(self, conn: "ConnectionHandler", pcm_frame, audio_have_voice):
