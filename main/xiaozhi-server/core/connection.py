@@ -33,6 +33,7 @@ from concurrent.futures import ThreadPoolExecutor
 from core.utils.dialogue import Message, Dialogue
 from core.providers.asr.dto.dto import InterfaceType
 from core.handle.textHandle import handleTextMessage
+from core.handle.sendAudioHandle import send_tts_message
 from core.providers.tools.unified_tool_handler import UnifiedToolHandler
 from plugins_func.loadplugins import auto_import_modules
 from plugins_func.register import Action, ActionResponse, all_function_registry, module_func_map
@@ -48,6 +49,12 @@ from core.utils import textUtils
 
 
 TAG = __name__
+
+# 未就绪期间最多缓冲约 15 秒音频（16k/16bit 单声道），超出丢最旧帧
+PENDING_AUDIO_MAX_BYTES = 15 * 32000
+
+# ASR 未能加载时下发给设备的提示
+ASR_UNAVAILABLE_NOTICE = "语音识别暂不可用，请查看服务端日志"
 
 auto_import_modules("plugins_func.functions")
 
@@ -158,6 +165,11 @@ class ConnectionHandler:
         # 所以涉及到ASR的变量，需要在这里定义，属于connection的私有变量
         self.asr_audio = []  # 存储PCM帧列表，供VAD和ASR共享
         self.asr_audio_queue = queue.Queue()
+        self._asr_ready = False  # 未就绪期间缓冲音频帧
+        self._asr_load_failed = False  # 初始化已失败（区别于仍在加载）
+        self._pending_audio_bytes = 0  # 未就绪阶段已缓冲的音频字节数
+        self._pending_audio_lock = threading.Lock()
+        self._pending_voice_stop = False  # 未就绪阶段收到的 stop，就绪后补识别
         self.current_speaker = None  # 当前说话人展示名
         self.introduced_speakers = set()  # 已"首次引入"的说话人，控制只在首轮带名字
         self.system_introduced_speakers = set()  # 已在 system 注入过身份的说话人，控制 system 身份只首轮出现
@@ -368,9 +380,6 @@ class ConnectionHandler:
         if isinstance(message, str):
             await handleTextMessage(self, message)
         elif isinstance(message, bytes):
-            if self.vad is None or self.asr is None:
-                return
-
             # 处理来自MQTT网关的音频包
             if self.conn_from_mqtt_gateway and len(message) >= 16:
                 handled = await self._process_mqtt_audio_message(message)
@@ -380,7 +389,67 @@ class ConnectionHandler:
             # 入口处直接解码PCM，避免VAD和ASR重复解码
             pcm_frame = self._decode_opus_packet(message)
             if pcm_frame:
-                self.asr_audio_queue.put(pcm_frame)
+                self._enqueue_audio_frame(pcm_frame)
+
+    def _enqueue_audio_frame(self, pcm_frame: bytes):
+        """未就绪时缓冲，只保留最近约 15 秒；就绪后直接交给消费线程。"""
+        if self._asr_ready:
+            self.asr_audio_queue.put(pcm_frame)
+            return
+        with self._pending_audio_lock:
+            while self._pending_audio_bytes + len(pcm_frame) > PENDING_AUDIO_MAX_BYTES:
+                try:
+                    dropped = self.asr_audio_queue.get_nowait()
+                except queue.Empty:
+                    break
+                self._pending_audio_bytes = max(
+                    0, self._pending_audio_bytes - len(dropped)
+                )
+            self.asr_audio_queue.put(pcm_frame)
+            self._pending_audio_bytes += len(pcm_frame)
+
+    def _mark_asr_ready(self):
+        """停止缓冲，暂存的帧交给消费线程。"""
+        with self._pending_audio_lock:
+            self._asr_ready = True
+            self._pending_audio_bytes = 0
+
+    def discard_queued_audio(self):
+        """丢弃尚未消费的音频帧与待补 stop。"""
+        with self._pending_audio_lock:
+            while True:
+                try:
+                    self.asr_audio_queue.get_nowait()
+                except queue.Empty:
+                    break
+            self._pending_audio_bytes = 0
+        self._pending_voice_stop = False
+
+    def mark_pending_voice_stop(self):
+        """ASR 未就绪时记下 stop，就绪且缓冲排空后补一次识别。"""
+        if self._pending_voice_stop:
+            return
+        self._pending_voice_stop = True
+        self.logger.bind(tag=TAG).warning("ASR 未就绪，已暂存本次语音停止事件")
+
+    def flush_pending_voice_stop(self):
+        """缓冲排空后补做一次 stop。"""
+        if not self._pending_voice_stop or self.asr is None:
+            return
+        if not self.asr_audio_queue.empty():
+            return
+        self._pending_voice_stop = False
+
+        if self.asr.interface_type == InterfaceType.STREAM:
+            asyncio.run_coroutine_threadsafe(self.asr._send_stop_request(), self.loop)
+            return
+
+        audio = self.asr_audio.copy()
+        self.reset_audio_states()
+        if audio:
+            asyncio.run_coroutine_threadsafe(
+                self.asr.handle_voice_stop(self, audio), self.loop
+            )
 
     async def _process_mqtt_audio_message(self, message):
         """
@@ -406,7 +475,7 @@ class ConnectionHandler:
             if timestamp > 0 and self.client_aec:
                 pcm_frame = self._apply_aec(timestamp, pcm_frame)
 
-            self.asr_audio_queue.put(pcm_frame)
+            self._enqueue_audio_frame(pcm_frame)
             return True
         except Exception as e:
             self.logger.bind(tag=TAG).error(f"解析WebSocket音频包失败: {e}")
@@ -633,14 +702,26 @@ class ConnectionHandler:
             if self.vad is None:
                 self.vad = self._vad
             if self.asr is None:
-                self.asr = self._initialize_asr()
-
-            # 初始化声纹识别
-            self._initialize_voiceprint()
-            # 打开语音识别通道
-            asyncio.run_coroutine_threadsafe(
-                self.asr.open_audio_channels(self), self.loop
-            )
+                try:
+                    self.asr = self._initialize_asr()
+                except Exception as e:
+                    # 配置错误同样按不可用降级
+                    self.logger.bind(tag=TAG).error(f"ASR 初始化异常: {e}")
+            if self.asr is None:
+                self._asr_load_failed = True
+                self.logger.bind(tag=TAG).error(
+                    "ASR 未就绪，本次连接无法进行语音识别"
+                )
+                asyncio.run_coroutine_threadsafe(
+                    self._notice_asr_unavailable(), self.loop
+                )
+            else:
+                self._initialize_voiceprint()
+                # 先起消费线程再放开缓冲
+                asyncio.run_coroutine_threadsafe(
+                    self.asr.open_audio_channels(self), self.loop
+                )
+                self._mark_asr_ready()
 
             """加载记忆"""
             self._initialize_memory()
@@ -655,6 +736,13 @@ class ConnectionHandler:
 
         except Exception as e:
             self.logger.bind(tag=TAG).error(f"实例化组件失败: {e}")
+
+    async def _notice_asr_unavailable(self):
+        """只下发文本，不带 tts start/stop：固件回 Idle 时会清屏。"""
+        try:
+            await send_tts_message(self, "sentence_start", ASR_UNAVAILABLE_NOTICE)
+        except Exception as e:
+            self.logger.bind(tag=TAG).warning(f"下发 ASR 不可用提示失败: {e}")
 
     def _init_prompt_enhancement(self):
 
@@ -928,10 +1016,12 @@ class ConnectionHandler:
                 "correct_words"
             ]
 
-        # 使用 run_in_executor 在线程池中执行 initialize_modules，避免阻塞主循环
+        # 用连接自己的池；默认池留给 to_thread 的推理
+        if self.executor is None:  # close() 已释放
+            return
         try:
             modules = await self.loop.run_in_executor(
-                None,  # 使用默认线程池
+                self.executor,
                 initialize_modules,
                 self.logger,
                 private_config,

@@ -1,6 +1,7 @@
 import os
 import sys
 import asyncio
+import logging
 from loguru import logger
 from config.config_loader import load_config
 from config.settings import check_config_file
@@ -8,6 +9,39 @@ from core.utils.cache.manager import cache_manager, CacheType
 
 SERVER_VERSION = "0.9.8"
 _logger_initialized = False
+
+_STDLIB_NOISY_LOGGERS = ("websockets.server",)
+
+
+class _StdlibLogBridge(logging.Handler):
+    def emit(self, record):
+        if record.name == "root" and record.levelno < logging.ERROR:
+            return
+        try:
+            level = logger.level(record.levelname).name
+        except ValueError:
+            level = record.levelno
+        logger.bind(tag=record.name).log(level, record.getMessage())
+
+
+def _install_stdlib_bridge():
+    """标准 logging 并入项目日志；须早于 funasr 导入，否则被其 basicConfig 改写。"""
+    root = logging.getLogger()
+    for handler in list(root.handlers):
+        stream = getattr(handler, "stream", None)
+        if isinstance(handler, logging.StreamHandler) and stream in (
+            sys.stdout,
+            sys.stderr,
+        ):
+            root.removeHandler(handler)
+    if not any(isinstance(h, _StdlibLogBridge) for h in root.handlers):
+        root.addHandler(_StdlibLogBridge())
+    for name in _STDLIB_NOISY_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+
+# 导入即安装，早于 funasr 的 basicConfig
+_install_stdlib_bridge()
 
 
 def get_module_abbreviation(module_name, module_dict):
