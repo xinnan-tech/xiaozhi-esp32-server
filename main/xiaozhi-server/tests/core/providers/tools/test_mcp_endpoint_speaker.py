@@ -60,6 +60,9 @@ def test_payload_without_meta_matches_previous_shape():
 
 
 class _Client:
+    # 忠实模拟 MCPEndpointClient：禁用策略经 name_mapping 还原原始名
+    name_mapping = {}
+
     async def is_ready(self):
         return True
 

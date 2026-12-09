@@ -3,6 +3,7 @@ package xiaozhi.modules.agent.service.impl;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -444,6 +445,13 @@ public class AgentServiceImpl extends BaseServiceImpl<AgentDao, AgentEntity> imp
         if (dto.getSort() != null) {
             existingEntity.setSort(dto.getSort());
         }
+        if (dto.getMcpServerDisabledTools() != null) {
+            existingEntity.setMcpServerDisabledTools(dto.getMcpServerDisabledTools());
+        }
+        if (dto.getMcpEndpointDisabledTools() != null) {
+            existingEntity.setMcpEndpointDisabledTools(
+                    normalizeMcpEndpointDisabledTools(dto.getMcpEndpointDisabledTools()));
+        }
 
         // 更新函数插件信息
         List<AgentUpdateDTO.FunctionInfo> functions = dto.getFunctions();
@@ -564,6 +572,27 @@ public class AgentServiceImpl extends BaseServiceImpl<AgentDao, AgentEntity> imp
         AgentEntity agent = getAgentEntityOrThrow(agentId);
         requireAgentPermission(agent, userId);
         deleteAgent(agentId);
+    }
+
+    /**
+     * 校验并规范化MCP接入点禁用工具名：元素必须是非空字符串，按原名区分大小写去重；
+     * 空集合返回空列表（MyBatis-Plus 默认 NOT_NULL 更新策略下 null 不进 SET 子句，无法清除旧值）
+     *
+     * @param tools 前端提交的禁用工具名列表
+     * @return 去重后的列表，无禁用项时为null
+     */
+    private List<String> normalizeMcpEndpointDisabledTools(List<String> tools) {
+        if (tools == null || tools.isEmpty()) {
+            return new ArrayList<>();
+        }
+        LinkedHashSet<String> unique = new LinkedHashSet<>();
+        for (String tool : tools) {
+            if (StringUtils.isBlank(tool)) {
+                throw new RenException("禁用工具名称必须是非空字符串");
+            }
+            unique.add(tool);
+        }
+        return new ArrayList<>(unique);
     }
 
     /**

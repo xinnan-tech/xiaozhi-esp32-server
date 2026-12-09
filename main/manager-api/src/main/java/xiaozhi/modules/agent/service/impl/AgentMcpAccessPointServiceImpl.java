@@ -4,6 +4,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -27,6 +28,9 @@ import xiaozhi.modules.sys.utils.WebSocketClientManager;
 @Service
 @Slf4j
 public class AgentMcpAccessPointServiceImpl implements AgentMcpAccessPointService {
+    // tools/list 分页上限：接入点持续返回 nextCursor 时防止死循环
+    private static final int MAX_TOOLS_LIST_PAGES = 50;
+
     private SysParamsService sysParamsService;
 
     @Override
@@ -116,54 +120,66 @@ public class AgentMcpAccessPointServiceImpl implements AgentMcpAccessPointServic
                 // 步骤2: 发送初始化完成通知 - 只有在收到initialize响应后才发送
                 log.info("发送MCP初始化完成通知，智能体ID: {}", id);
                 client.sendText(XiaoZhiMcpJsonRpcJson.getNotificationsInitializedJson());
-                // 步骤3: 发送工具列表请求 - 立即发送，无需额外延迟
-                log.info("发送MCP工具列表请求，智能体ID: {}", id);
-                client.sendText(XiaoZhiMcpJsonRpcJson.getToolsListJson());
 
-                // 等待工具列表响应 (id=2)
-                List<String> toolsResponses = client.listener(response -> {
-                    try {
-                        Map<String, Object> jsonMap = JsonUtils.parseMap(response);
-                        return jsonMap != null && Integer.valueOf(2).equals(jsonMap.get("id"));
-                    } catch (Exception e) {
-                        log.warn("解析工具列表响应失败: {}", response, e);
-                        return false;
-                    }
-                });
+                // 步骤3: 分页拉取工具列表，跟随后续nextCursor取完全部分页
+                List<String> allTools = new ArrayList<>();
+                String cursor = null;
+                for (int page = 0; page < MAX_TOOLS_LIST_PAGES; page++) {
+                    log.info("发送MCP工具列表请求，智能体ID: {}, 第{}页, cursor: {}", id, page + 1, cursor);
+                    client.sendText(XiaoZhiMcpJsonRpcJson.getToolsListJson(cursor));
 
-                // 处理工具列表响应
-                for (String response : toolsResponses) {
-                    try {
-                        Map<String, Object> jsonMap = JsonUtils.parseMap(response);
-                        if (jsonMap != null && Integer.valueOf(2).equals(jsonMap.get("id"))) {
-                            // 检查是否有result字段
-                            Object resultObj = jsonMap.get("result");
-                            if (resultObj instanceof Map<?, ?>) {
-                                Map<String, Object> resultMap = JsonUtils.toStringObjectMap(resultObj);
-                                Object toolsObj = resultMap.get("tools");
-                                if (toolsObj instanceof List<?>) {
-                                    List<Map<String, Object>> toolsList = JsonUtils.toStringObjectMapList(toolsObj);
-                                    // 提取工具名称列表
-                                    List<String> result = toolsList.stream()
-                                            .map(tool -> String.class.cast(tool.get("name")))
-                                            .filter(name -> name != null)
-                                            .sorted()
-                                            .collect(Collectors.toList());
-                                    log.info("成功获取MCP工具列表，智能体ID: {}, 工具数量: {}", id, result.size());
-                                    return result;
-                                }
-                            } else if (jsonMap.containsKey("error")) {
-                                log.error("获取工具列表失败，智能体ID: {}, 错误: {}", id, jsonMap.get("error"));
-                                return List.of();
-                            }
+                    // 等待本页工具列表响应 (id=2)，不关闭连接以便继续翻页
+                    List<String> toolsResponses = client.listenerWithoutClose(response -> {
+                        try {
+                            Map<String, Object> jsonMap = JsonUtils.parseMap(response);
+                            return jsonMap != null && Integer.valueOf(2).equals(jsonMap.get("id"));
+                        } catch (Exception e) {
+                            log.warn("解析工具列表响应失败: {}", response, e);
+                            return false;
                         }
-                    } catch (Exception e) {
-                        log.warn("处理工具列表响应失败: {}", response, e);
+                    });
+
+                    String nextCursor = null;
+                    for (String response : toolsResponses) {
+                        try {
+                            Map<String, Object> jsonMap = JsonUtils.parseMap(response);
+                            if (jsonMap != null && Integer.valueOf(2).equals(jsonMap.get("id"))) {
+                                // 检查是否有result字段
+                                Object resultObj = jsonMap.get("result");
+                                if (resultObj instanceof Map<?, ?>) {
+                                    Map<String, Object> resultMap = JsonUtils.toStringObjectMap(resultObj);
+                                    Object toolsObj = resultMap.get("tools");
+                                    if (toolsObj instanceof List<?>) {
+                                        List<Map<String, Object>> toolsList = JsonUtils.toStringObjectMapList(toolsObj);
+                                        for (Map<String, Object> tool : toolsList) {
+                                            String name = String.class.cast(tool.get("name"));
+                                            if (name != null && !allTools.contains(name)) {
+                                                allTools.add(name);
+                                            }
+                                        }
+                                    }
+                                    Object nextCursorObj = resultMap.get("nextCursor");
+                                    if (nextCursorObj instanceof String value && !value.isEmpty()) {
+                                        nextCursor = value;
+                                    }
+                                } else if (jsonMap.containsKey("error")) {
+                                    log.error("获取工具列表失败，智能体ID: {}, 错误: {}", id, jsonMap.get("error"));
+                                    return List.of();
+                                }
+                            }
+                        } catch (Exception e) {
+                            log.warn("处理工具列表响应失败: {}", response, e);
+                        }
                     }
+
+                    if (nextCursor == null) {
+                        break;
+                    }
+                    cursor = nextCursor;
                 }
 
-                log.warn("未找到有效的工具列表响应，智能体ID: {}", id);
-                return List.of();
+                log.info("成功获取MCP工具列表，智能体ID: {}, 工具数量: {}", id, allTools.size());
+                return allTools.stream().sorted().collect(Collectors.toList());
 
             }
         } catch (Exception e) {

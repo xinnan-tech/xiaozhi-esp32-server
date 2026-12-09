@@ -32,12 +32,7 @@ class ServerMCPExecutor(ToolExecutor):
             )
 
         try:
-            # 移除mcp_前缀（如果有）
-            actual_tool_name = tool_name
-            if tool_name.startswith("mcp_"):
-                actual_tool_name = tool_name[4:]
-
-            result = await self.mcp_manager.execute_tool(actual_tool_name, arguments)
+            result = await self.mcp_manager.execute_tool(tool_name, arguments)
 
             return ActionResponse(action=Action.REQLLM, result=str(result))
 
@@ -76,12 +71,7 @@ class ServerMCPExecutor(ToolExecutor):
         if not self._initialized or not self.mcp_manager:
             return False
 
-        # 移除mcp_前缀（如果有）
-        actual_tool_name = tool_name
-        if tool_name.startswith("mcp_"):
-            actual_tool_name = tool_name[4:]
-
-        return self.mcp_manager.is_mcp_tool(actual_tool_name)
+        return self.mcp_manager.is_mcp_tool(tool_name)
 
     async def cleanup(self):
         """清理MCP连接"""
