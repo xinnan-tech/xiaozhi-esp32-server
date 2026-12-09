@@ -560,16 +560,23 @@ export default {
 <style lang="scss" scoped>
 @import '../styles/mcp-tools-panel.scss';
 
-// 两个页签的内容高度可能不同；预留滚动条位置，避免切换时列宽跳动。
 ::v-deep .el-drawer__body {
+  display: flex;
+  flex-direction: column;
   scrollbar-gutter: stable;
+}
+
+.custom-header, .mcp-access-point {
+  flex: none;
 }
 
 .function-manager {
   display: grid;
   grid-template-columns: max-content max-content 1fr;
+  grid-template-rows: minmax(0, 1fr);
   gap: 12px;
-  height: calc(58vh);
+  flex: 0 1 58vh;
+  min-height: 6rem;
 }
 
 .custom-header {

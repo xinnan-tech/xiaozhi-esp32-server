@@ -1,10 +1,18 @@
 .mcp-container {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-auto-rows: minmax(0, 1fr);
   gap: 24px;
+  // 两个页签共用可视高度，切换或加载工具时不移动标签栏。
+  height: clamp(240px, 36vh, 280px);
   padding-bottom: 50px;
 
-  > * { min-width: 0; }
+  > * { min-width: 0; min-height: 0; }
+  > .mcp-left { overflow-y: auto; }
+  > :not(.mcp-left) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
 }
 
 .mcp-header {
@@ -62,5 +70,6 @@
 }
 
 @media (max-width: 650px) {
+  .mcp-container { height: clamp(360px, 60vh, 520px); }
   .mcp-container, .mcp-tools-list .tool-grid { grid-template-columns: minmax(0, 1fr); }
 }
