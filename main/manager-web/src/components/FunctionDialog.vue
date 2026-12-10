@@ -106,9 +106,14 @@
     </div>
 
     <!-- MCP区域 -->
-    <div class="mcp-access-point" v-if="featureStatus.mcpAccessPoint">
+    <div class="mcp-access-point" v-if="sharedDisabledTools !== null || featureStatus.mcpAccessPoint">
+      <el-tabs v-model="mcpTab" @input="loadEndpointTab">
+        <el-tab-pane v-if="sharedDisabledTools !== null" name="shared" :label="$t('functionDialog.sharedServices')" lazy>
+          <shared-mcp-tools v-if="dialogVisible" :key="agentId" :agent-id="agentId" v-model="sharedToolsDraft" />
+        </el-tab-pane>
+        <el-tab-pane v-if="featureStatus.mcpAccessPoint" name="endpoint" :label="$t('functionDialog.mcpAccessPoint')">
       <div class="mcp-container">
-        <!-- 左侧区域 -->
+        <!-- 左侧区域：上方接入点地址，下方接入状态与刷新 -->
         <div class="mcp-left">
           <div class="mcp-header">
             <h3 class="bold-title">{{ $t('functionDialog.mcpAccessPoint') }}</h3>
@@ -129,41 +134,53 @@
               </el-button>
             </template>
           </el-input>
+          <div class="mcp-status-block">
+            <h4>{{ $t('functionDialog.accessPointStatus') }}</h4>
+            <div class="status-container">
+              <span class="status-indicator" :class="mcpStatus"></span>
+              <span class="status-text">{{ statusText }}</span>
+              <button type="button" class="refresh-btn" :disabled="mcpStatus === 'loading'" @click="loadMcpTools">
+                <span class="refresh-icon">↻</span>
+                <span>{{ $t('functionDialog.refresh') }}</span>
+              </button>
+            </div>
+          </div>
         </div>
 
-        <!-- 右侧区域 -->
+        <!-- 右侧区域：已发现工具与逐项勾选（勾选只改草稿，不写配置） -->
         <div class="mcp-right">
           <div class="mcp-header">
-            <h3 class="bold-title">{{ $t('functionDialog.accessPointStatus') }}</h3>
-          </div>
-          <div class="status-container">
-            <span class="status-indicator" :class="mcpStatus"></span>
-            <span class="status-text">{{
-              mcpStatus === 'connected' ? $t('functionDialog.connected') :
-                mcpStatus === 'loading' ? $t('functionDialog.loading') : $t('functionDialog.disconnected')
-            }}</span>
-            <button class="refresh-btn" @click="refreshStatus">
-              <span class="refresh-icon">↻</span>
-              <span>{{ $t('functionDialog.refresh') }}</span>
-            </button>
+            <h3 class="bold-title">{{ $t('functionDialog.discoveredTools') }}</h3>
+            <div class="enabled-count">
+              <el-checkbox :value="mcpTools.length > 0 && enabledCount === mcpTools.length"
+                :indeterminate="enabledCount > 0 && enabledCount < mcpTools.length"
+                :disabled="mcpTools.length === 0" @change="toggleAllMcpTools">
+                {{ $t('functionDialog.selectAll') }}
+              </el-checkbox>
+              <span>{{ $t('functionDialog.enabledCount', { enabled: enabledCount, total: mcpTools.length }) }}</span>
+            </div>
           </div>
           <div class="mcp-tools-list">
-            <div v-if="mcpTools.length > 0" class="tools-grid">
-              <el-button v-for="tool in mcpTools" :key="tool" size="small" class="tool-btn" plain>
-                {{ tool }}
-              </el-button>
+            <div v-if="mcpTools.length > 0" class="tool-grid">
+              <div v-for="tool in mcpTools" :key="tool" class="tool-check-item" :title="tool">
+                <el-checkbox :value="!isDisabled(tool)" @change="val => toggleTool(tool, val)">
+                  {{ tool }}
+                </el-checkbox>
+              </div>
             </div>
             <div v-else class="no-tools">
-              <span>{{ $t('functionDialog.noAvailableTools') }}</span>
+              <span>{{ $t('functionDialog.noToolsOrUnknown') }}</span>
             </div>
           </div>
         </div>
       </div>
+        </el-tab-pane>
+      </el-tabs>
     </div>
 
     <div class="drawer-footer">
       <el-button @click="closeDialog">{{ $t('functionDialog.cancel') }}</el-button>
-      <el-button type="primary" @click="saveSelection">{{ $t('functionDialog.saveConfig') }}</el-button>
+      <el-button type="primary" :disabled="loading" @click="saveSelection">{{ $t('functionDialog.confirmSelection') }}</el-button>
     </div>
   </el-drawer>
 </template>
@@ -172,9 +189,11 @@
 import Api from '@/apis/api';
 import i18n from '@/i18n';
 import featureManager from '@/utils/featureManager';
+import SharedMcpTools from './SharedMcpTools.vue';
 
 export default {
   i18n,
+  components: { SharedMcpTools },
 
   props: {
     value: Boolean,
@@ -189,6 +208,12 @@ export default {
     agentId: {
       type: String,
       required: true
+    },
+    sharedDisabledTools: { type: Object, default: null },
+    // 角色已保存的MCP接入点禁用集合（原始工具名）
+    mcpDisabledTools: {
+      type: Array,
+      default: () => []
     }
   },
   data() {
@@ -203,10 +228,16 @@ export default {
       hasSaved: false,
       loading: false,
 
+      mcpTab: this.sharedDisabledTools === null ? 'endpoint' : 'shared',
+      sharedToolsDraft: this.sharedDisabledTools,
       mcpUrl: "",
-      mcpStatus: "disconnected",
+      mcpVisit: 0,
+      // idle 表示本次打开尚未发现；unknown 表示已经查过但没有工具。
+      mcpStatus: 'idle',
       mcpTools: [],
-      
+      // 本次抽屉编辑的禁用集合草稿（原始工具名，允许含暂未发现的名称）
+      disabledToolsDraft: [],
+
       // 功能状态
       featureStatus: {
         mcpAccessPoint: false,
@@ -230,6 +261,21 @@ export default {
         return list.filter(f => f.providerCode !== 'call_device');
       }
       return list;
+    },
+    enabledCount() {
+      return this.mcpTools.filter(tool => !this.disabledToolsDraft.includes(tool)).length;
+    },
+    statusText() {
+      if (this.mcpStatus === 'connected') {
+        return this.$t('functionDialog.connected');
+      }
+      if (this.mcpStatus === 'loading') {
+        return this.$t('functionDialog.loading');
+      }
+      if (this.mcpStatus === 'failed') {
+        return this.$t('functionDialog.loadFailed');
+      }
+      return this.$t('functionDialog.noToolsOrUnknown');
     }
   },
   watch: {
@@ -252,9 +298,18 @@ export default {
     },
     async value(v) {
       this.dialogVisible = v;
+      const visit = ++this.mcpVisit;
       if (v) {
+        this.mcpStatus = 'idle';
+        this.mcpUrl = '';
+        this.mcpTools = [];
+        this.loading = true;
+        this.disabledToolsDraft = [...this.mcpDisabledTools];
+        this.sharedToolsDraft = this.sharedDisabledTools;
+        this.mcpTab = this.sharedDisabledTools === null ? 'endpoint' : 'shared';
         // 加载功能状态（需要在初始化选中态之前）
         await this.loadFeatureStatus();
+        if (visit !== this.mcpVisit || !this.value) return;
 
         // 对话框打开时，初始化选中态
         this.selectedNames = this.functions.map(f => f.name);
@@ -278,9 +333,8 @@ export default {
         // 右侧默认指向第一个
         this.currentFunction = this.selectedList[0] || null;
 
-        // 加载MCP数据
-        this.loadMcpAddress();
-        this.loadMcpTools();
+        this.loading = false;
+        this.loadEndpointTab(this.mcpTab);
       }
     },
     dialogVisible(newVal) {
@@ -324,14 +378,16 @@ export default {
       }
     },
 
-    refreshStatus() {
-      this.mcpStatus = "loading";
+    loadEndpointTab(tab) {
+      if (tab !== 'endpoint' || !this.dialogVisible || !this.featureStatus.mcpAccessPoint || this.mcpStatus !== 'idle') return;
+      this.loadMcpAddress();
       this.loadMcpTools();
     },
-
     // 加载MCP接入点地址
     loadMcpAddress() {
+      const visit = this.mcpVisit;
       Api.agent.getAgentMcpAccessAddress(this.agentId, (res) => {
+        if (visit !== this.mcpVisit) return;
         if (res.data.code === 0) {
           this.mcpUrl = res.data.data || "";
         } else {
@@ -341,19 +397,48 @@ export default {
       });
     },
 
-    // 加载MCP工具列表
+    // 加载MCP工具列表：只更新发现结果与状态，不覆盖未保存的勾选草稿
     loadMcpTools() {
+      if (this.mcpStatus === 'loading') return;
+      const visit = this.mcpVisit;
+      this.mcpStatus = 'loading';
+      const onFailure = () => {
+        if (visit !== this.mcpVisit) return;
+        this.mcpTools = [];
+        this.mcpStatus = 'failed';
+      };
       Api.agent.getAgentMcpToolsList(this.agentId, (res) => {
-        if (res.data.code === 0) {
-          this.mcpTools = res.data.data || [];
-          // 根据工具列表更新状态
-          this.mcpStatus = this.mcpTools.length > 0 ? "connected" : "disconnected";
-        } else {
-          this.mcpTools = [];
-          this.mcpStatus = "disconnected";
-          console.error('获取MCP工具列表失败:', res.data.msg);
+        if (visit !== this.mcpVisit) return;
+        if (res.data.code !== 0) {
+          onFailure();
+          return;
         }
-      });
+        this.mcpTools = res.data.data || [];
+        this.mcpStatus = this.mcpTools.length > 0 ? 'connected' : 'unknown';
+      }, onFailure);
+    },
+
+    // 工具是否在禁用草稿中（按原始名，区分大小写）
+    isDisabled(tool) {
+      return this.disabledToolsDraft.includes(tool);
+    },
+
+    toggleAllMcpTools(checked) {
+      const disabled = new Set(this.disabledToolsDraft);
+      for (const tool of this.mcpTools) {
+        if (checked) disabled.delete(tool);
+        else disabled.add(tool);
+      }
+      this.disabledToolsDraft = [...disabled];
+    },
+
+    // 勾选只改变编辑草稿：勾选移出禁用集合，取消加入
+    toggleTool(tool, checked) {
+      if (checked) {
+        this.disabledToolsDraft = this.disabledToolsDraft.filter(name => name !== tool);
+      } else if (!this.disabledToolsDraft.includes(tool)) {
+        this.disabledToolsDraft = [...this.disabledToolsDraft, tool];
+      }
     },
 
     flushArray(key) {
@@ -421,6 +506,8 @@ export default {
     closeDialog() {
       this.tempFunctions = {};
       this.selectedNames = this.functions.map(f => f.name);
+      // 取消编辑：丢弃本次抽屉的禁用集合草稿
+      this.disabledToolsDraft = [...this.mcpDisabledTools];
       this.currentFunction = null;
       this.dialogVisible = false;
       this.$emit('input', false);
@@ -428,6 +515,7 @@ export default {
     },
 
     saveSelection() {
+      if (this.loading) return;
       Object.keys(this.tempFunctions).forEach(name => {
         this.modifiedFunctions[name] = JSON.parse(JSON.stringify(this.tempFunctions[name]));
       });
@@ -451,6 +539,9 @@ export default {
       }
 
       this.$emit('update-functions', selected);
+      // 把完整禁用集合草稿交回角色页（不从本页未勾选项重建，允许含暂未发现的名称）
+      this.$emit('update-mcp-disabled-tools', [...this.disabledToolsDraft]);
+      if (this.sharedToolsDraft !== null) this.$emit('update-shared-tools', this.sharedToolsDraft);
       this.dialogVisible = false;
       // 通知父组件对话框已关闭且已保存
       this.$emit('dialog-closed', true);
@@ -467,11 +558,25 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+@import '../styles/mcp-tools-panel.scss';
+
+::v-deep .el-drawer__body {
+  display: flex;
+  flex-direction: column;
+  scrollbar-gutter: stable;
+}
+
+.custom-header, .mcp-access-point {
+  flex: none;
+}
+
 .function-manager {
   display: grid;
   grid-template-columns: max-content max-content 1fr;
+  grid-template-rows: minmax(0, 1fr);
   gap: 12px;
-  height: calc(58vh);
+  flex: 0 1 58vh;
+  min-height: 6rem;
 }
 
 .custom-header {
@@ -698,7 +803,7 @@ export default {
   border-color: #409EFF;
 }
 
-::v-deep .el-checkbox__label {
+.function-item ::v-deep .el-checkbox__label {
   display: none;
 }
 
@@ -708,24 +813,15 @@ export default {
   text-align: left;
 }
 
-.mcp-header {
-  .bold-title {
-    font-size: 18px;
-    font-weight: bold;
-    margin: 5px 0 30px 0;
+.mcp-status-block {
+  margin-top: 24px;
+
+  h4 {
+    margin: 0 0 10px 0;
+    font-size: 16px;
+    font-weight: normal;
+    color: black;
   }
-}
-
-.mcp-container {
-  display: flex;
-  justify-content: space-between;
-  gap: 30px;
-}
-
-.mcp-left,
-.mcp-right {
-  flex: 1;
-  padding-bottom: 50px;
 }
 
 .url-header {
@@ -740,6 +836,7 @@ export default {
 
   .address-desc {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     font-size: 14px;
     margin-bottom: 12px;
@@ -819,6 +916,11 @@ export default {
       /* 橙色 - 加载中 */
       animation: pulse 1.5s infinite;
     }
+
+    &.failed {
+      background-color: #F56C6C;
+      /* 红色 - 获取失败 */
+    }
   }
 
   .status-text {
@@ -838,7 +940,13 @@ export default {
     font-size: 14px;
     transition: all 0.3s;
 
-    &:hover {
+    &:disabled {
+      background: #f5f7fa;
+      color: #909399;
+      cursor: not-allowed;
+    }
+
+    &:enabled:hover {
       background: #1677ff;
       color: white;
       border-color: #1677ff;
@@ -865,34 +973,4 @@ export default {
   }
 }
 
-.mcp-tools-list {
-  margin-top: 10px;
-
-  .tools-grid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .tool-btn {
-    padding: 6px 12px;
-    border-color: #1677ff;
-    color: #1677ff;
-    background-color: white;
-    font-size: 12px;
-
-    &:hover {
-      background-color: #1677ff;
-      color: white;
-      border-color: #1677ff;
-    }
-  }
-
-  .no-tools {
-    text-align: center;
-    color: #909399;
-    font-size: 14px;
-    padding: 10px 0;
-  }
-}
 </style>

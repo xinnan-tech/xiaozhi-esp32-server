@@ -52,6 +52,7 @@ class ServerMCPClient:
         self.tools: List = []  # 原始工具对象
         self.tools_dict: Dict[str, Any] = {}
         self.name_mapping: Dict[str, str] = {}
+        self.discovery_complete = False
 
     async def initialize(self, read_timeout_seconds: timedelta | None = None,
              sampling_callback: SamplingFnT | None = None,
@@ -145,9 +146,9 @@ class ServerMCPClient:
         if not self.session:
             raise RuntimeError("服务端MCP客户端未初始化")
 
-        real_name = self.name_mapping.get(name, name)
+        # 管理器已经将模型可见名解析为本服务的原始名。
         loop = self._worker_task.get_loop()
-        coro = self.session.call_tool(real_name, arguments=arguments, read_timeout_seconds=read_timeout_seconds, progress_callback=progress_callback, meta=meta)
+        coro = self.session.call_tool(name, arguments=arguments, read_timeout_seconds=read_timeout_seconds, progress_callback=progress_callback, meta=meta)
 
         if loop is asyncio.get_running_loop():
             return await coro
@@ -267,6 +268,7 @@ class ServerMCPClient:
 
                 # 按 nextCursor 翻完全部分页后统一注册
                 self.tools = []
+                self.discovery_complete = False
                 cursor = None
                 seen_cursors = set()
                 loop = asyncio.get_running_loop()
@@ -279,6 +281,7 @@ class ServerMCPClient:
                     cursor = page.next_cursor
                     # 空游标（None 或 ""）都表示没有下一页
                     if not cursor:
+                        self.discovery_complete = True
                         break
                     if cursor in seen_cursors:
                         # 游标回环说明服务器分页有问题，截断但保留已取到的页

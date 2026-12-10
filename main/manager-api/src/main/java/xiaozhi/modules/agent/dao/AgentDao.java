@@ -2,6 +2,7 @@ package xiaozhi.modules.agent.dao;
 
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.ResultMap;
 
 import org.apache.ibatis.annotations.Select;
 import xiaozhi.common.dao.BaseDao;
@@ -28,6 +29,7 @@ public interface AgentDao extends BaseDao<AgentEntity> {
             " LEFT JOIN ai_agent a ON d.agent_id = a.id " +
             " WHERE d.mac_address = #{macAddress} " +
             " ORDER BY d.id DESC LIMIT 1")
+    @ResultMap("xiaozhi.modules.agent.dao.AgentDao.AgentEntityMap")
     AgentEntity getDefaultAgentByMacAddress(@Param("macAddress") String macAddress);
 
     /**

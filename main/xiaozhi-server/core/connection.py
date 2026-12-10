@@ -1002,8 +1002,16 @@ class ConnectionHandler:
             self.max_output_size = int(private_config["device_max_output_size"])
         if private_config.get("chat_history_conf", None) is not None:
             self.chat_history_conf = int(private_config["chat_history_conf"])
+        # 旧管理端成功响应缺字段表示不增加限制；已知读取失败不能当作空策略。
+        self.config["mcp_server_disabled_tools"] = (
+            None if self.need_bind else private_config.get("mcp_server_disabled_tools", {})
+        )
         if private_config.get("mcp_endpoint", None) is not None:
             self.config["mcp_endpoint"] = private_config["mcp_endpoint"]
+        if private_config.get("mcp_endpoint_disabled_tools", None) is not None:
+            self.config["mcp_endpoint_disabled_tools"] = private_config[
+                "mcp_endpoint_disabled_tools"
+            ]
         if private_config.get("mcp_forward_speaker", None) is not None:
             self.config["mcp_forward_speaker"] = private_config["mcp_forward_speaker"]
         if private_config.get("context_providers", None) is not None:

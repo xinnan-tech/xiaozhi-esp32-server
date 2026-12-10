@@ -85,6 +85,16 @@ public class AgentUpdateDTO implements Serializable {
     @Schema(description = "交互语种", example = "中文", nullable = true)
     private String language;
 
+    @Schema(description = "MCP接入点禁用的原始工具名列表；缺省不修改，空数组清除全部禁用", nullable = true)
+    private List<String> mcpEndpointDisabledTools;
+
+    @Schema(description = "各共享MCP服务禁用的工具；缺省不修改，空对象清除")
+    private Map<String, List<String>> mcpServerDisabledTools;
+
+    public void setMcpServerDisabledTools(Map<String, ?> value) {
+        mcpServerDisabledTools = SharedMcpDisabledTools.normalize(value);
+    }
+
     @Schema(description = "排序", example = "1", nullable = true)
     private Integer sort;
 

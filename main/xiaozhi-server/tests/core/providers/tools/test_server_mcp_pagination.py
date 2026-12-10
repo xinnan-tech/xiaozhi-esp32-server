@@ -146,6 +146,7 @@ def test_repeated_cursor_keeps_collected_pages(monkeypatch):
         client = mcp_client.ServerMCPClient({"command": "fixture"})
         try:
             await asyncio.wait_for(client.initialize(), timeout=2)
+            assert not client.discovery_complete
             assert requests == [None, "page2"]
             assert list(client.tools_dict) == ["first"]
         finally:

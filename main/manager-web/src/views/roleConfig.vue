@@ -54,7 +54,8 @@
                 <el-button
                   type="primary"
                   class="save-btn"
-                  :disabled="configInteractionBlocked"
+                  :disabled="configInteractionBlocked || agentSaving"
+                  :loading="agentSaving"
                   @click="saveConfig"
                 >
                   {{ $t("roleConfig.saveConfig") }}
@@ -458,7 +459,12 @@
       :functions="currentFunctions"
       :all-functions="allFunctions"
       :agent-id="$route.query.agentId"
+      :key="$route.query.agentId"
+      :mcp-disabled-tools="mcpEndpointDisabledTools"
+      :shared-disabled-tools="mcpServerDisabledTools"
+      @update-shared-tools="mcpServerDisabledTools = $event"
       @update-functions="handleUpdateFunctions"
+      @update-mcp-disabled-tools="handleUpdateMcpDisabledTools"
       @dialog-closed="handleDialogClosed"
     />
     <context-provider-dialog
@@ -490,6 +496,7 @@ import Api from "@/apis/api";
 import { getServiceUrl } from "@/apis/api";
 import RequestService from "@/apis/httpRequest";
 import FunctionDialog from "@/components/FunctionDialog.vue";
+import { normalizeSharedTools } from '@/utils/sharedMcpTools';
 import ContextProviderDialog from "@/components/ContextProviderDialog.vue";
 import TtsAdvancedSettings from "@/components/TtsAdvancedSettings.vue";
 import AgentSnapshotDialog from "@/components/AgentSnapshotDialog.vue";
@@ -558,6 +565,11 @@ export default {
       currentContextProviders: [],
       allFunctions: [],
       originalFunctions: [],
+      // MCP接入点禁用工具（原始名）：current 为编辑草稿，original 为已保存基线
+      mcpEndpointDisabledTools: [],
+      originalMcpEndpointDisabledTools: [],
+      mcpServerDisabledTools: null,
+      originalMcpServerDisabledTools: null,
       playingVoice: false,
       isPaused: false,
       currentAudio: null,
@@ -571,6 +583,8 @@ export default {
       voiceOptionsLoading: false,
       lastValidTtsDraft: null,
       agentReloading: false,
+      agentSaving: false,
+      loadedAgentId: null,
       agentReloadSeq: 0,
       agentConfigFetchSeq: 0,
       agentTagsFetchSeq: 0,
@@ -626,7 +640,7 @@ export default {
       return { ...fallback };
     },
     async saveConfig() {
-      if (this.configInteractionBlocked) {
+      if (this.configInteractionBlocked || this.agentSaving || this.loadedAgentId !== this.$route.query.agentId) {
         return;
       }
       const configData = {
@@ -660,6 +674,18 @@ export default {
       if (tagsChanged) {
         configData.tagNames = tagNames;
       }
+      // 只在有改动时提交禁用集合，以完整草稿为准（不从本页未勾选项重建）
+      const mcpDisabledToolsChanged = !this.isSameStringList(
+        this.mcpEndpointDisabledTools,
+        this.originalMcpEndpointDisabledTools
+      );
+      if (mcpDisabledToolsChanged) {
+        configData.mcpEndpointDisabledTools = [...this.mcpEndpointDisabledTools];
+      }
+      const sharedPolicy = this.mcpServerDisabledTools;
+      if (sharedPolicy !== null && JSON.stringify(sharedPolicy) !== JSON.stringify(this.originalMcpServerDisabledTools)) {
+        configData.mcpServerDisabledTools = sharedPolicy;
+      }
       if (this.shouldSubmitTtsLanguage()) {
         configData.ttsLanguage = this.selectedLanguage;
       }
@@ -683,11 +709,18 @@ export default {
         configData.ttsPitch = this.form.ttsPitch;
       }
       const agentId = this.$route.query.agentId;
+      this.agentSaving = true;
       Api.agent.updateAgentConfig(agentId, configData, ({ data }) => {
+        this.agentSaving = false;
         if (data.code === 0) {
           const afterSave = () => {
+            if (this.$route.query.agentId !== agentId) return;
+            if (configData.mcpServerDisabledTools) this.originalMcpServerDisabledTools = sharedPolicy;
             if (tagsChanged) {
               this.originalTagNames = [...tagNames];
+            }
+            if (mcpDisabledToolsChanged) {
+              this.originalMcpEndpointDisabledTools = [...this.mcpEndpointDisabledTools];
             }
             if (submittedVoiceFetchSeq === this.voiceFetchSeq
               && submittedTtsLanguageTouched
@@ -716,8 +749,12 @@ export default {
             showClose: true,
           });
         }
+      }, error => {
+        this.agentSaving = false;
+        if (this.$route.query.agentId === agentId) {
+          this.$message.error(error?.data?.msg || i18n.t('roleConfig.saveFailed'));
+        }
       });
-      
     },
     async reloadAgentPage(agentId, options = {}) {
       if (!agentId) {
@@ -969,6 +1006,10 @@ export default {
 
           try {
             const agentData = data.data;
+            // 缺字段是旧管理端；NULL 是已支持此功能但没有禁用记录。
+            const sharedPolicy = Object.prototype.hasOwnProperty.call(agentData, 'mcpServerDisabledTools')
+              ? normalizeSharedTools(agentData.mcpServerDisabledTools) : null;
+            this.mcpServerDisabledTools = this.originalMcpServerDisabledTools = sharedPolicy;
             if (agentData.functions != null && !Array.isArray(agentData.functions)) {
               throw new TypeError("Invalid agent function mappings");
             }
@@ -977,6 +1018,9 @@ export default {
             }
             if (agentData.correctWordFileIds != null && !Array.isArray(agentData.correctWordFileIds)) {
               throw new TypeError("Invalid correct-word mappings");
+            }
+            if (agentData.mcpEndpointDisabledTools != null && !Array.isArray(agentData.mcpEndpointDisabledTools)) {
+              throw new TypeError("Invalid mcp endpoint disabled tools");
             }
             this.tempSummaryMemory = "";
             this.ttsLanguageTouched = false;
@@ -1012,8 +1056,11 @@ export default {
             };
             this.checkedReplacementWordIds = agentData.correctWordFileIds || [];
             this.currentContextProviders = agentData.contextProviders || [];
+            this.mcpEndpointDisabledTools = [...(agentData.mcpEndpointDisabledTools || [])];
+            this.originalMcpEndpointDisabledTools = [...this.mcpEndpointDisabledTools];
             this.currentFunctions = this.buildCurrentFunctions(agentData.functions || []);
             this.originalFunctions = JSON.parse(JSON.stringify(this.currentFunctions));
+            this.loadedAgentId = agentId;
             this.agentFunctionsLoaded = true;
             this.agentConfigLoaded = true;
 
@@ -1489,11 +1536,16 @@ export default {
     handleUpdateFunctions(selected) {
       this.currentFunctions = selected;
     },
+    handleUpdateMcpDisabledTools(list) {
+      this.mcpEndpointDisabledTools = [...(list || [])];
+    },
     handleDialogClosed(saved) {
       if (!saved) {
         this.currentFunctions = JSON.parse(JSON.stringify(this.originalFunctions));
       } else {
         this.originalFunctions = JSON.parse(JSON.stringify(this.currentFunctions));
+        // 注意：禁用集合的基线不在抽屉确认时更新（那会让 saveConfig 的
+        // 条件提交恒为假）；只在角色页保存成功回调里更新。
       }
       this.showFunctionDialog = false;
     },
@@ -1890,6 +1942,12 @@ export default {
         });
       });
     }
+  },
+  watch: {
+    '$route.query.agentId'(agentId) {
+      this.loadedAgentId = null;
+      this.reloadAgentPage(agentId, { closeEditors: true });
+    },
   },
   beforeDestroy() {
     this.agentReloadSeq += 1;
