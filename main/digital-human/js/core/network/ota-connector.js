@@ -1,4 +1,4 @@
-import { log } from '../../utils/logger.js?v=0205';
+import { log } from '../../utils/logger.js?v=0207';
 
 // WebSocket 连接
 export async function webSocketConnect(otaUrl, config) {

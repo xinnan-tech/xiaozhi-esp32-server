@@ -124,7 +124,10 @@ def test_missing_retained_file_preserves_cache_and_releases_lock(wakeup_runtime)
     wakeup_cache.generate_file_path = Mock()
     wakeup_cache.update_wakeup_response = Mock()
     conn = SimpleNamespace(
-        tts=SimpleNamespace(voice="test-voice", to_tts=lambda _: "missing.wav"),
+        tts=SimpleNamespace(
+            voice="test-voice",
+            to_tts=lambda _: "missing.wav",
+        ),
         sample_rate=16000,
     )
 

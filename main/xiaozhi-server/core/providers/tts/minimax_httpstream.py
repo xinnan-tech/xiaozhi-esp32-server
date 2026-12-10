@@ -176,6 +176,7 @@ class TTSProvider(TTSProviderBase):
 
     async def text_to_speak(self, text, is_last):
         """流式处理TTS音频，每句只推送一次音频列表"""
+        self.ensure_encoder()
         payload = {
             "model": self.model,
             "text": text,
@@ -298,8 +299,9 @@ class TTSProvider(TTSProviderBase):
         Args:
             text: 要转换的文本
         Returns:
-            list: 返回opus编码后的音频数据列表
+            list: 按连接格式出帧的音频数据（opus 帧或 PCM 裸流帧）
         """
+        self.ensure_encoder()
         start_time = time.time()
         text = MarkdownCleaner.clean_markdown(text)
         if self._correct_words_pattern:

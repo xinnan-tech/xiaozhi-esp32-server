@@ -91,7 +91,7 @@ xiaozhi:
   transport: websocket
   audio_params:
     format: opus
-    # Opus支持的采样率范围为[8000, 12000, 16000, 24000, 48000]
+    # 服务端出帧采样率：TTS 编码器与 PCM 下行都用它，可选 8000/12000/16000/24000/48000。
     sample_rate: 24000
     channels: 1
     frame_duration: 60

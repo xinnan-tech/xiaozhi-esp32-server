@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from core.connection import ConnectionHandler
 from core.utils import textUtils
-from core.utils.util import audio_to_data
+from core.utils.util import audio_to_conn_data
 from core.providers.tts.dto.dto import SentenceType
 from core.utils.audioRateController import AudioRateController
 
@@ -90,7 +90,7 @@ async def _send_to_mqtt_gateway(
         timestamp: 时间戳
         sequence: 序列号
     """
-    # 如果启用了服务端AEC，缓存PCM数据用于后续AEC处理
+    # 启用了服务端AEC时缓存下行PCM作为消除参考
     if conn.client_aec and timestamp > 0:
         if not hasattr(conn, "aec_audio_cache"):
             conn.aec_audio_cache = {}
@@ -297,7 +297,7 @@ async def send_tts_message(conn: "ConnectionHandler", state, text=None):
             stop_tts_notify_voice = conn.config.get(
                 "stop_tts_notify_voice", "config/assets/tts_notify.mp3"
             )
-            audios = await audio_to_data(stop_tts_notify_voice, is_opus=True)
+            audios = await audio_to_conn_data(conn, stop_tts_notify_voice)
             await sendAudio(conn, audios)
         # 等待所有音频包发送完成
         await _wait_for_audio_completion(conn)

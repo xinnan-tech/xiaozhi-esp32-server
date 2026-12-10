@@ -117,7 +117,7 @@ class ConnectionHandler:
         self.max_output_size = 0
         self.chat_history_conf = 0
         self.audio_format = "opus"
-        self.sample_rate = 24000  # 默认采样率，从客户端 hello 消息中动态更新
+        self.sample_rate = 24000  # 下行采样率，连接建立后取配置值
 
         # 客户端状态相关
         self.client_abort = False
@@ -152,6 +152,7 @@ class ConnectionHandler:
 
         # vad相关变量
         self.client_audio_buffer = bytearray()
+        self._pcm_odd_logged = False  # 奇数日志只记一次
         self.client_have_voice = False
         self.client_voice_window = deque(maxlen=5)
         self.first_activity_time = 0.0  # 记录首次活动的时间（毫秒）
@@ -251,8 +252,8 @@ class ConnectionHandler:
             # 启动AEC缓存清理任务
             self._aec_cache_cleanup_task = asyncio.create_task(self._check_aec_cache_expiry())
 
-            self.welcome_msg = self.config["xiaozhi"]
-            self.welcome_msg["session_id"] = self.session_id
+            # config 已是连接级 deepcopy，浅拷贝仅隔离顶层键
+            self.welcome_msg = {**self.config["xiaozhi"], "session_id": self.session_id}
 
             # 从配置中读取采样率
             self.sample_rate = self.welcome_msg["audio_params"]["sample_rate"]
@@ -359,6 +360,17 @@ class ConnectionHandler:
 
     async def _route_message(self, message):
         """消息路由"""
+        # hello 先于绑定门禁放行
+        if not self.bind_completed_event.is_set() or self.need_bind:
+            if isinstance(message, str) and message.lstrip().startswith("{"):
+                try:
+                    parsed = json.loads(message)
+                except json.JSONDecodeError:
+                    parsed = None
+                if isinstance(parsed, dict) and parsed.get("type") == "hello":
+                    await handleTextMessage(self, message)
+                    return
+
         # 检查是否已经获取到真实的绑定状态
         if not self.bind_completed_event.is_set():
             # 还没有获取到真实状态，等待直到获取到真实状态或超时
@@ -386,10 +398,33 @@ class ConnectionHandler:
                 if handled:
                     return
 
+            # web 裸 PCM 上行（16k s16le），跳过 Opus 解码
+            if self.audio_format == "pcm":
+                self._enqueue_pcm_uplink(message)
+                return
+
             # 入口处直接解码PCM，避免VAD和ASR重复解码
             pcm_frame = self._decode_opus_packet(message)
             if pcm_frame:
                 self._enqueue_audio_frame(pcm_frame)
+
+    def _enqueue_pcm_uplink(self, pcm_frame: bytes):
+        """PCM 上行校验：裁掉奇数尾字节（只记一次日志），超长帧丢弃"""
+        if not pcm_frame:
+            return
+        if len(pcm_frame) > 32000:  # 约 1s（16k s16le），超出视为异常流
+            self.logger.bind(tag=TAG).warning(
+                f"PCM 上行帧超限丢弃: {len(pcm_frame)}B"
+            )
+            return
+        if len(pcm_frame) % 2:
+            if not self._pcm_odd_logged:
+                self._pcm_odd_logged = True
+                self.logger.bind(tag=TAG).debug("PCM 上行奇数长度，裁掉尾字节")
+            pcm_frame = pcm_frame[:-1]
+            if not pcm_frame:
+                return
+        self._enqueue_audio_frame(pcm_frame)
 
     def _enqueue_audio_frame(self, pcm_frame: bytes):
         """未就绪时缓冲，只保留最近约 15 秒；就绪后直接交给消费线程。"""

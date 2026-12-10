@@ -13,7 +13,6 @@ import websockets
 from asyncio import Task
 from urllib import parse
 from datetime import datetime
-from typing import Callable, Any
 from config.logger import setup_logging
 from core.utils.tts import MarkdownCleaner
 from core.providers.tts.base import TTSProviderBase
@@ -446,6 +445,7 @@ class TTSProvider(TTSProviderBase):
 
     async def _start_monitor_tts_response(self):
         """监听TTS响应 - 长期运行"""
+        self.ensure_encoder()
         try:
             while not self.conn.stop_event.is_set():
                 try:
@@ -482,6 +482,8 @@ class TTSProvider(TTSProviderBase):
                             elif event_name == "SynthesisCompleted":
                                 logger.bind(tag=TAG).debug(f"会话结束～～")
                                 self.activate_session = False
+                                # 合成完成，flush编码器残帧，避免句尾丢帧
+                                self.opus_encoder.encode_pcm_to_opus_stream(b"", True, self.handle_opus)
                                 self._process_before_stop_play_files()
                         except json.JSONDecodeError:
                             logger.bind(tag=TAG).warning("收到无效的JSON消息")
@@ -507,24 +509,6 @@ class TTSProvider(TTSProviderBase):
                 self.ws = None
             self._monitor_task = None
 
-    def audio_to_opus_data_stream(
-        self, audio_file_path, callback: Callable[[Any], Any] = None
-    ):
-        """重写父类方法：使用独立的临时编码器处理音频文件，避免与TTS流式编码器并发冲突。
-        双流式TTS中，monitor任务在event loop线程接收TTS音频并使用self.opus_encoder编码，
-        同时tts_text_priority_thread处理音乐文件也使用self.opus_encoder，
-        共享的encoder.buffer非线程安全，并发访问会导致SILK resampler断言失败。
-        """
-        from core.utils.util import audio_to_data_stream
-
-        return audio_to_data_stream(
-            audio_file_path,
-            is_opus=True,
-            callback=callback,
-            sample_rate=self.conn.sample_rate,
-            opus_encoder=None,
-        )
-
     async def _cancel_monitor_task(self):
         """取消监听任务"""
         if self._monitor_task and not self._monitor_task.done():
@@ -539,6 +523,9 @@ class TTSProvider(TTSProviderBase):
 
     def to_tts(self, text: str) -> list:
         """非流式TTS处理，用于测试及保存音频文件的场景"""
+        self.ensure_encoder()
+        # 临时编码器，不与 monitor 共享
+        enc = self._new_encoder()
         try:
             # 创建新的事件循环
             loop = asyncio.new_event_loop()
@@ -637,7 +624,7 @@ class TTSProvider(TTSProviderBase):
                     while not synthesis_completed:
                         msg = await ws.recv()
                         if isinstance(msg, (bytes, bytearray)):
-                            self.opus_encoder.encode_pcm_to_opus_stream(
+                            enc.encode_pcm_to_opus_stream(
                                 msg,
                                 end_of_stream=False,
                                 callback=lambda opus: audio_data.append(opus)
@@ -648,6 +635,12 @@ class TTSProvider(TTSProviderBase):
                             event_name = header.get("name")
                             if event_name == "SynthesisCompleted":
                                 synthesis_completed = True
+                                # 合成完成，flush编码器残帧，避免句尾丢帧
+                                enc.encode_pcm_to_opus_stream(
+                                    b"",
+                                    end_of_stream=True,
+                                    callback=lambda opus: audio_data.append(opus)
+                                )
                                 logger.bind(tag=TAG).debug("TTS合成完成")
                             elif event_name == "TaskFailed":
                                 error_info = data.get("payload", {}).get(
