@@ -501,7 +501,14 @@ class ConnectionHandler:
             timestamp = int.from_bytes(message[8:12], "big")
 
             audio_data = message[16:]
-            # 入口直接解码PCM
+            if self.audio_format == "pcm":
+                # 裸 PCM 上行：AEC 后经校验入队
+                if len(audio_data) % 2:
+                    audio_data = audio_data[:-1]
+                if timestamp > 0 and self.client_aec:
+                    audio_data = self._apply_aec(timestamp, audio_data)
+                self._enqueue_pcm_uplink(audio_data)
+                return True
             pcm_frame = self._decode_opus_packet(audio_data)
             if not pcm_frame:
                 return True
