@@ -1,11 +1,11 @@
 // WebSocket消息处理模块
-import { getConfig, saveConnectionUrls } from '../../config/manager.js?v=0205';
-import { uiController } from '../../ui/controller.js?v=0205';
-import { log } from '../../utils/logger.js?v=0205';
-import { getAudioPlayer } from '../audio/player.js?v=0205';
-import { getAudioRecorder } from '../audio/recorder.js?v=0205';
-import { executeMcpTool, getMcpTools, setWebSocket as setMcpWebSocket } from '../mcp/tools.js?v=0205';
-import { webSocketConnect } from './ota-connector.js?v=0205';
+import { getConfig, saveConnectionUrls } from '../../config/manager.js?v=0207';
+import { uiController } from '../../ui/controller.js?v=0207';
+import { log } from '../../utils/logger.js?v=0207';
+import { getAudioPlayer } from '../audio/player.js?v=0207';
+import { getAudioRecorder } from '../audio/recorder.js?v=0207';
+import { executeMcpTool, getMcpTools, setWebSocket as setMcpWebSocket } from '../mcp/tools.js?v=0207';
+import { webSocketConnect } from './ota-connector.js?v=0207';
 
 // WebSocket处理器类
 export class WebSocketHandler {
@@ -13,8 +13,6 @@ export class WebSocketHandler {
         this.websocket = null;
         this.onConnectionStateChange = null;
         this.onRecordButtonStateChange = null;
-        this.onSessionStateChange = null;
-        this.onSessionEmotionChange = null;
         this.onChatMessage = null; // 新增：聊天消息回调
         this.currentSessionId = null;
         this.isRemoteSpeaking = false;
@@ -33,6 +31,14 @@ export class WebSocketHandler {
                 device_name: config.deviceName,
                 device_mac: config.deviceMac,
                 token: config.token,
+                // 纯 PCM：上下行都是 16bit 小端裸流，实际下行采样率以服务端 hello 回显为准
+                audio_params: {
+                    format: 'pcm',
+                    // 采集固定 16k，服务端按 16k 解析；不支持时不上行
+                    sample_rate: 16000,
+                    channels: 1,
+                    frame_duration: 60
+                },
                 features: {
                     mcp: true,
                     emoji: config.emojiEnabled
@@ -97,6 +103,11 @@ export class WebSocketHandler {
     handleTextMessage(message) {
         if (message.type === 'hello') {
             log(`服务器回应：${JSON.stringify(message, null, 2)}`, 'success');
+            // 下行采样率取服务端 hello 回显
+            const downlinkRate = message.audio_params?.sample_rate;
+            if (downlinkRate) {
+                getAudioPlayer().setDownlinkSampleRate(downlinkRate);
+            }
             window.cameraAvailable = true;
             log('连接成功，摄像头已可用', 'success');
             uiController.updateDialButton(true);
@@ -140,12 +151,6 @@ export class WebSocketHandler {
 
             // 如果包含表情，更新sessionStatus表情并触发Live2D动作
             if (message.text && /[\u{1F300}-\u{1F9FF}]|[\u{2600}-\u{26FF}]|[\u{2700}-\u{27BF}]/u.test(message.text)) {
-                // 提取表情符号
-                const emojiMatch = message.text.match(/[\u{1F300}-\u{1F9FF}]|[\u{2600}-\u{26FF}]|[\u{2700}-\u{27BF}]/u);
-                if (emojiMatch && this.onSessionEmotionChange) {
-                    this.onSessionEmotionChange(emojiMatch[0]);
-                }
-
                 // 触发Live2D情绪动作
                 if (message.emotion) {
                     console.log(`收到情绪消息: emotion=${message.emotion}, text=${message.text}`);
@@ -175,9 +180,6 @@ export class WebSocketHandler {
             log('服务器开始发送语音', 'info');
             this.currentSessionId = message.session_id;
             this.isRemoteSpeaking = true;
-            if (this.onSessionStateChange) {
-                this.onSessionStateChange(true);
-            }
 
             // 启动Live2D说话动画
             this.startLive2DTalking();
@@ -208,9 +210,6 @@ export class WebSocketHandler {
             this.isRemoteSpeaking = false;
             if (this.onRecordButtonStateChange) {
                 this.onRecordButtonStateChange(false);
-            }
-            if (this.onSessionStateChange) {
-                this.onSessionStateChange(false);
             }
 
             // 延迟停止Live2D说话动画，确保所有句子都播放完毕
@@ -385,9 +384,9 @@ export class WebSocketHandler {
                 return;
             }
 
-            const opusData = new Uint8Array(arrayBuffer);
+            const pcmData = new Uint8Array(arrayBuffer);
             const audioPlayer = getAudioPlayer();
-            audioPlayer.enqueueAudioData(opusData);
+            audioPlayer.enqueueAudioData(pcmData);
         } catch (error) {
             log(`处理二进制消息出错: ${error.message}`, 'error');
         }
@@ -441,9 +440,6 @@ export class WebSocketHandler {
 
             // 连接成功后，默认状态为聆听中
             this.isRemoteSpeaking = false;
-            if (this.onSessionStateChange) {
-                this.onSessionStateChange(false);
-            }
 
             // 在WebSocket连接成功时初始化Live2D音频分析器
             this.initializeLive2DAudioAnalyzer();

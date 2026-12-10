@@ -3,6 +3,7 @@ import os
 import json
 import copy
 import wave
+import struct
 import socket
 import sys
 import asyncio
@@ -13,9 +14,9 @@ import numpy as np
 import opuslib_next
 from io import BytesIO
 from contextlib import contextmanager
-from core.utils import p3
+from core.utils.pcm_encoder_utils import PcmFrameEncoder
 from pydub import AudioSegment
-from typing import Callable, Any
+from typing import Callable, Any, List
 
 TAG = __name__
 
@@ -306,7 +307,10 @@ def _audio_to_data_stream_inner(
 
 
 async def audio_to_data(
-    audio_file_path: str, is_opus: bool = True, use_cache: bool = True
+    audio_file_path: str,
+    is_opus: bool = True,
+    use_cache: bool = True,
+    sample_rate: int = 16000,
 ) -> list[bytes]:
     """
     将音频文件转换为Opus/PCM编码的帧列表
@@ -314,16 +318,17 @@ async def audio_to_data(
         audio_file_path: 音频文件路径
         is_opus: 是否进行Opus编码
         use_cache: 是否使用缓存
+        sample_rate: 输出采样率（PCM 下行须与 conn.sample_rate 一致）
     """
     from core.utils.cache.manager import cache_manager
     from core.utils.cache.config import CacheType
 
-    # 缓存键含 mtime：文件被原地覆写时旧缓存自动失效（如唤醒词回复重新 TTS），避免播到过期音频
+    # 缓存键含 mtime 与格式/采样率
     try:
         mtime = os.path.getmtime(audio_file_path)
-        cache_key = f"{audio_file_path}:{mtime}:{is_opus}"
+        cache_key = f"{audio_file_path}:{mtime}:{is_opus}:{sample_rate}"
     except OSError:
-        cache_key = f"{audio_file_path}:{is_opus}"
+        cache_key = f"{audio_file_path}:{is_opus}:{sample_rate}"
 
     # 尝试从缓存获取结果
     if use_cache:
@@ -342,18 +347,22 @@ async def audio_to_data(
                 audio_file_path, format=file_type, parameters=["-nostdin"]
             )
 
-        # 转换为单声道/16kHz采样率/16位小端编码（确保与编码器匹配）
-        audio = audio.set_channels(1).set_frame_rate(16000).set_sample_width(2)
+        # 转单声道/目标采样率/16bit 小端
+        audio = audio.set_channels(1).set_frame_rate(sample_rate).set_sample_width(2)
 
         # 获取原始PCM数据（16位小端）
         raw_data = audio.raw_data
 
-        # 初始化Opus编码器
-        encoder = opuslib_next.Encoder(16000, 1, opuslib_next.APPLICATION_AUDIO)
+        # pcm 模式不建编码器
+        encoder = None
+        if is_opus:
+            encoder = opuslib_next.Encoder(
+                sample_rate, 1, opuslib_next.APPLICATION_AUDIO
+            )
 
         # 编码参数
         frame_duration = 60  # 60ms per frame
-        frame_size = int(16000 * frame_duration / 1000)  # 960 samples/frame
+        frame_size = int(sample_rate * frame_duration / 1000)  # 样本数/帧
 
         datas = []
         # 按帧处理所有音频数据（包括最后一帧可能补零）
@@ -388,6 +397,17 @@ async def audio_to_data(
     return result
 
 
+async def audio_to_conn_data(conn, audio_file_path: str, use_cache: bool = True) -> list[bytes]:
+    """按连接格式出帧：opus 客户端 16k Opus 包，pcm 客户端 conn.sample_rate 裸流"""
+    is_opus = getattr(conn, "audio_format", "opus") != "pcm"
+    return await audio_to_data(
+        audio_file_path,
+        is_opus=is_opus,
+        use_cache=use_cache,
+        sample_rate=16000 if is_opus else getattr(conn, "sample_rate", 24000),
+    )
+
+
 def audio_bytes_to_data_stream(
     audio_bytes, file_type, is_opus, callback: Callable[[Any], Any], sample_rate=16000, opus_encoder=None
 ) -> None:
@@ -395,8 +415,42 @@ def audio_bytes_to_data_stream(
     直接用音频二进制数据转为opus/pcm数据，支持wav、mp3、p3
     """
     if file_type == "p3":
-        # 直接用p3解码
-        return p3.decode_opus_from_bytes_stream(audio_bytes, callback)
+        # p3 容器：逐帧 [1B类型, 1B保留, 2B长度] + 16k/60ms Opus 数据
+        opus_datas = []
+        f = BytesIO(audio_bytes)
+        while True:
+            header = f.read(4)
+            if not header:
+                break
+            _, _, data_len = struct.unpack(">BBH", header)
+            packet = f.read(data_len)
+            if len(packet) != data_len:
+                raise ValueError(f"p3 数据长度不符: {len(packet)} != {data_len}")
+            opus_datas.append(packet)
+        # 仅 16k opus 客户端可无损透传，其余解 16k 后按连接采样率重编
+        if is_opus and sample_rate == 16000:
+            for packet in opus_datas:
+                callback(packet)
+            return
+        # 解 16k → 重采样 → 按连接格式重编
+        decoder = opuslib_next.Decoder(16000, 1)
+        pcm_data = b"".join(decoder.decode(packet, 960) for packet in opus_datas)
+        if sample_rate != 16000:
+            pcm_data = AudioSegment(
+                data=pcm_data, sample_width=2, frame_rate=16000, channels=1
+            ).set_frame_rate(sample_rate).raw_data
+        if not is_opus:
+            pcm_to_data_stream(pcm_data, False, callback, sample_rate, None)
+            return
+        # 编成连接采样率的 60ms opus 帧
+        encoder = opuslib_next.Encoder(sample_rate, 1, opuslib_next.APPLICATION_AUDIO)
+        frame_size = int(sample_rate * 60 / 1000)
+        for i in range(0, len(pcm_data), frame_size * 2):
+            chunk = pcm_data[i : i + frame_size * 2]
+            if len(chunk) < frame_size * 2:
+                chunk += b"\x00" * (frame_size * 2 - len(chunk))
+            callback(encoder.encode(np.frombuffer(chunk, dtype=np.int16).tobytes(), frame_size))
+        return
     else:
         # 其他格式用pydub
         with _ffmpeg_path_override():
@@ -417,40 +471,46 @@ def pcm_to_data_stream(raw_data, is_opus=True, callback: Callable[[Any], Any] = 
         is_opus: 是否编码为Opus
         callback: 回调函数
         sample_rate: 采样率
-        opus_encoder: OpusEncoderUtils对象(推荐提供以保持编码器状态连续)
+        opus_encoder: 仅 opus 分支使用，None 时新建；PCM 分支忽略
     """
-    using_temp_encoder = False
-    if is_opus and opus_encoder is None:
+    if not is_opus:
+        PcmFrameEncoder(sample_rate).encode_pcm_to_opus_stream(
+            bytes(raw_data), end_of_stream=True, callback=callback
+        )
+        return
+
+    using_temp_encoder = opus_encoder is None
+    if using_temp_encoder:
         encoder = opuslib_next.Encoder(sample_rate, 1, opuslib_next.APPLICATION_AUDIO)
-        using_temp_encoder = True
 
-    # 编码参数
-    frame_duration = 60  # 60ms per frame
-    frame_size = int(sample_rate * frame_duration / 1000)  # samples/frame
-
-    # 按帧处理所有音频数据（包括最后一帧可能补零）
+    frame_size = int(sample_rate * 60 / 1000)  # 60ms 一帧的采样点数
     for i in range(0, len(raw_data), frame_size * 2):  # 16bit=2bytes/sample
-        # 获取当前帧的二进制数据
         chunk = raw_data[i : i + frame_size * 2]
-
-        # 如果最后一帧不足，补零
         if len(chunk) < frame_size * 2:
             chunk += b"\x00" * (frame_size * 2 - len(chunk))
 
-        if is_opus:
-            if using_temp_encoder:
-                # 使用临时编码器（仅用于独立音频场景）
-                np_frame = np.frombuffer(chunk, dtype=np.int16)
-                frame_data = encoder.encode(np_frame.tobytes(), frame_size)
-                callback(frame_data)
-            else:
-                # 使用外部编码器（TTS流式场景,保持状态连续）
-                is_last = (i + frame_size * 2 >= len(raw_data))
-                opus_encoder.encode_pcm_to_opus_stream(chunk, end_of_stream=is_last, callback=callback)
+        if using_temp_encoder:
+            np_frame = np.frombuffer(chunk, dtype=np.int16)
+            callback(encoder.encode(np_frame.tobytes(), frame_size))
         else:
-            # PCM模式,直接输出
-            frame_data = chunk if isinstance(chunk, bytes) else bytes(chunk)
-            callback(frame_data)
+            is_last = i + frame_size * 2 >= len(raw_data)
+            opus_encoder.encode_pcm_to_opus_stream(chunk, end_of_stream=is_last, callback=callback)
+
+
+def tail_bytes(frames: List[bytes], preroll_ms: int = 600, sample_rate: int = 16000) -> List[bytes]:
+    """保留尾部 preroll_ms 毫秒，按 60ms 重新切帧（上行 s16le/mono，采样率随参数）"""
+    if preroll_ms <= 0:
+        return []
+    frame_bytes = sample_rate * 2 * 60 // 1000
+    preroll_bytes = sample_rate * 2 * preroll_ms // 1000
+    # ceil 防止 preroll_ms<60 时除得 0（frames[-0:] 会返回全部帧）
+    preroll_frames = (preroll_bytes + frame_bytes - 1) // frame_bytes
+    tail = frames[-preroll_frames:]
+    # 帧长一致时直接切列表，免整段拷贝
+    if all(len(frame) == frame_bytes for frame in tail):
+        return tail
+    data = b"".join(frames)[-preroll_bytes:]
+    return [data[i : i + frame_bytes] for i in range(0, len(data), frame_bytes)]
 
 
 def opus_datas_to_wav_bytes(opus_datas, sample_rate=16000, channels=1):

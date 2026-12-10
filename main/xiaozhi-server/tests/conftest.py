@@ -72,7 +72,7 @@ except Exception as _opus_import_error:
     )
     _stub.APPLICATION_AUDIO = 0
     _stub.OpusError = type("OpusError", (Exception,), {})
-    _stub.constants = types.SimpleNamespace()
+    _stub.constants = types.SimpleNamespace(APPLICATION_AUDIO=0, SIGNAL_VOICE=3001)
     sys.modules["opuslib_next"] = _stub
     for sub in ("api", "exceptions"):
         sys.modules[f"opuslib_next.{sub}"] = types.ModuleType(f"opuslib_next.{sub}")

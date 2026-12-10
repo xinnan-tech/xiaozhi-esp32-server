@@ -7,13 +7,13 @@ import asyncio
 import threading
 import traceback
 
-from core.utils import p3
 from datetime import datetime
 from core.utils import textUtils
 from typing import Callable, Any, Optional
 from abc import ABC, abstractmethod
 from config.logger import setup_logging
 from core.utils import opus_encoder_utils
+from core.utils import pcm_encoder_utils
 from core.utils.tts import MarkdownCleaner, convert_percentage_to_range
 from core.utils.output_counter import add_device_output
 from core.handle.reportHandle import enqueue_tts_report
@@ -121,7 +121,36 @@ class TTSProviderBase(ABC):
     def handle_audio_file(self, file_audio: bytes, text):
         self.before_stop_play_files.append((file_audio, text))
 
+    def output_is_opus(self) -> bool:
+        return getattr(self.conn, "audio_format", "opus") != "pcm"
+
+    def _new_encoder(self):
+        """按连接格式新建编码器（需要独立状态时代替共享 opus_encoder）"""
+        rate = getattr(self.conn, "sample_rate", 24000)
+        if self.output_is_opus():
+            return opus_encoder_utils.OpusEncoderUtils(
+                sample_rate=rate, channels=1, frame_size_ms=60
+            )
+        return pcm_encoder_utils.PcmFrameEncoder(
+            sample_rate=rate, channels=1, frame_size_ms=60
+        )
+
+    def ensure_encoder(self):
+        """按连接格式/采样率返回编码器，未变化则复用；采样率取 conn.sample_rate"""
+        rate = getattr(self.conn, "sample_rate", 24000)
+        encoder = getattr(self, "opus_encoder", None)
+        if (
+            encoder is not None
+            and isinstance(encoder, pcm_encoder_utils.PcmFrameEncoder)
+            == (not self.output_is_opus())
+            and encoder.sample_rate == rate
+        ):
+            return encoder
+        self.opus_encoder = self._new_encoder()
+        return self.opus_encoder
+
     def to_tts_stream(self, text, opus_handler: Callable[[bytes], None] = None) -> None:
+        self.ensure_encoder()
         # 保留原始文本用于显示/上报
         original_text = text
         text = MarkdownCleaner.clean_markdown(text)
@@ -140,10 +169,10 @@ class TTSProviderBase(ABC):
                         audio_bytes_to_data_stream(
                             audio_bytes,
                             file_type=self.audio_file_type,
-                            is_opus=True,
+                            is_opus=self.output_is_opus(),
                             callback=opus_handler,
                             sample_rate=self.conn.sample_rate,
-                            opus_encoder=self.opus_encoder,
+                            opus_encoder=None,
                         )
                         break
                     else:
@@ -192,6 +221,7 @@ class TTSProviderBase(ABC):
                 return None
     
     def to_tts(self, text):
+        self.ensure_encoder()
         # 保留原始文本用于日志/显示
         original_text = text
         text = MarkdownCleaner.clean_markdown(text)
@@ -208,9 +238,10 @@ class TTSProviderBase(ABC):
                         audio_bytes_to_data_stream(
                             audio_bytes,
                             file_type=self.audio_file_type,
-                            is_opus=True,
+                            is_opus=self.output_is_opus(),
                             callback=lambda data: audio_datas.append(data),
                             sample_rate=self.conn.sample_rate,
+                            opus_encoder=None,
                         )
                         return audio_datas
                     else:
@@ -271,8 +302,8 @@ class TTSProviderBase(ABC):
     def audio_to_opus_data_stream(
         self, audio_file_path, callback: Callable[[Any], Any] = None
     ):
-        """音频文件转换为Opus编码"""
-        return audio_to_data_stream(audio_file_path, is_opus=True, callback=callback, sample_rate=self.conn.sample_rate, opus_encoder=self.opus_encoder)
+        """音频文件转 Opus；编码器每次新建，避免与流式线程共用"""
+        return audio_to_data_stream(audio_file_path, is_opus=True, callback=callback, sample_rate=self.conn.sample_rate)
 
     def tts_one_sentence(
         self,
@@ -304,12 +335,8 @@ class TTSProviderBase(ABC):
 
     async def open_audio_channels(self, conn):
         self.conn = conn
-
-        # 根据conn的sample_rate创建编码器，如果子类已经创建则不覆盖（IndexTTS接口返回为24kHZ-待重采样处理）
-        if not hasattr(self, 'opus_encoder') or self.opus_encoder is None:
-            self.opus_encoder = opus_encoder_utils.OpusEncoderUtils(
-                sample_rate=conn.sample_rate, channels=1, frame_size_ms=60
-            )
+        # 双流线程直接引用，先建编码器
+        self.ensure_encoder()
 
         # tts 消化线程
         self.tts_priority_thread = threading.Thread(
@@ -616,8 +643,16 @@ class TTSProviderBase(ABC):
             callback: 文件处理函数
         """
         if tts_file.endswith(".p3"):
-            p3.decode_opus_from_file_stream(tts_file, callback=callback)
-        elif self.conn.audio_format == "pcm":
+            # .p3 内是 16k/60ms Opus 帧
+            with open(tts_file, "rb") as f:
+                audio_bytes_to_data_stream(
+                    f.read(),
+                    file_type="p3",
+                    is_opus=self.output_is_opus(),
+                    callback=callback,
+                    sample_rate=self.conn.sample_rate,
+                )
+        elif not self.output_is_opus():
             self.audio_to_pcm_data_stream(tts_file, callback=callback)
         else:
             self.audio_to_opus_data_stream(tts_file, callback=callback)

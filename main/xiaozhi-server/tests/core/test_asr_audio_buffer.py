@@ -1,4 +1,4 @@
-"""ASR 未就绪时的音频缓冲：不丢开头，但也不能无限堆积。"""
+"""ASR 上行音频的缓冲与预卷裁剪：未就绪时不丢开头、不无限堆积，预卷按字节而非帧数。"""
 import asyncio
 import queue
 import threading
@@ -6,6 +6,7 @@ import time
 
 from core.connection import ConnectionHandler, PENDING_AUDIO_MAX_BYTES
 from core.providers.asr.dto.dto import InterfaceType
+from core.utils.util import tail_bytes
 
 
 def _conn():
@@ -293,3 +294,16 @@ def test_consumer_thread_survives_flush_error(monkeypatch):
         conn.stop_event.set()
         thread.join(timeout=2)
         rt.close()
+
+
+def test_preroll_trims_by_bytes_and_keeps_frame_granularity():
+    """上行包长任意：按帧数裁会让预卷时长漂移；裁完仍按 60ms 切帧给流式 ASR"""
+    frames = [b"\x01\x02" * 2000 for _ in range(10)]  # 10 包 × 4000B
+    kept = tail_bytes(frames)  # 默认 600ms
+    assert sum(len(f) for f in kept) == 19200
+    assert [len(f) for f in kept] == [1920] * 10
+
+    assert sum(len(f) for f in tail_bytes(frames, preroll_ms=120)) == 3840
+    assert tail_bytes([]) == []
+    small = [b"\x07\x08" * 10]
+    assert tail_bytes(small) == small
