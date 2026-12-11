@@ -29,7 +29,7 @@ from core.utils.modules_initialize import (
 )
 from core.handle.reportHandle import report, enqueue_tool_report
 from core.providers.tts.default import DefaultTTS
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from core.utils.dialogue import Message, Dialogue
 from core.providers.asr.dto.dto import InterfaceType
 from core.handle.textHandle import handleTextMessage
@@ -1505,16 +1505,17 @@ class ConnectionHandler:
 
                 for future, tool_call_data, tool_input in futures_with_data:
                     try:
-                        result = future.result(timeout=tool_call_timeout)
+                        result = self._wait_for_tool_result(
+                            future, tool_call_data, tool_call_timeout
+                        )
                         tool_results.append((result, tool_call_data))
                         # 使用公共方法上报工具调用结果
                         enqueue_tool_report(self, tool_call_data['name'], tool_input, str(result.result) if result.result else None, report_tool_call=False)
 
                     except Exception as e:
                         self.logger.bind(tag=TAG).error(
-                            f"工具调用超时或异常: {tool_call_data['name']}, 错误: {e}"
+                            f"工具调用异常: {tool_call_data['name']}, 错误: {e}"
                         )
-                        # 超时时返回错误响应，避免整个流程卡死
                         tool_results.append((
                             ActionResponse(action=Action.ERROR, result="哎呀，网络遇到点问题，请稍后再试下！"),
                             tool_call_data
@@ -1548,6 +1549,50 @@ class ConnectionHandler:
             )
 
         return True
+
+    def _wait_for_tool_result(self, future, tool_call_data, timeout):
+        try:
+            return future.result(timeout=timeout)
+        except FutureTimeoutError:
+            # 区分等待超时和工具自身抛出的超时异常，也处理刚好完成的情况。
+            if future.done():
+                return future.result()
+
+        # 等待超时不代表远端操作没有生效。保留调用链，避免引导用户重复执行。
+        name = tool_call_data["name"]
+        self.logger.bind(tag=TAG).warning(f"等待工具 {name} 的结果超时")
+        call_id = tool_call_data.get("id") or uuid.uuid4().hex
+        call = {
+            "id": call_id,
+            "type": "function",
+            "function": {"name": name, "arguments": tool_call_data["arguments"] or "{}"},
+        }
+        self.dialogue.put(Message(role="assistant", tool_calls=[call]))
+        pending = Message(
+            role="tool",
+            tool_call_id=call_id,
+            content="等待超时，执行结果未知，请勿自动重试。",
+        )
+        self.dialogue.put(pending)
+
+        def update_result(done):
+            # 只更新原消息，不往后续轮次追加消息，也不再次触发 TTS 或 LLM。
+            if done.cancelled() or done.exception() is not None:
+                return
+            result = done.result()
+            if result is None:
+                return
+            value = result.result
+            if value is None or value == "":
+                value = result.response
+            if value is not None and value != "":
+                pending.content = str(value)
+
+        future.add_done_callback(update_result)
+        return ActionResponse(
+            action=Action.ERROR,
+            result="暂时没收到结果，请先确认操作是否已生效，避免重复操作。",
+        )
 
     def _handle_function_result(self, tool_results, depth, streamed_text="", speaker=None):
         need_llm_tools = []
