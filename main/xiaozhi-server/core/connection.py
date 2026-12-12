@@ -7,6 +7,7 @@ import uuid
 import time
 import queue
 import asyncio
+from core.utils.memory_query import query_chat_memory
 import threading
 import traceback
 import subprocess
@@ -1253,13 +1254,7 @@ class ConnectionHandler:
 
         try:
             # 使用带记忆的对话
-            memory_str = None
-            # 仅当query非空（代表用户询问）时查询记忆
-            if self.memory is not None and query:
-                future = asyncio.run_coroutine_threadsafe(
-                    self.memory.query_memory(query), self.loop
-                )
-                memory_str = future.result()
+            memory_str = query_chat_memory(self, query)
 
             # 仅在该说话人首次出现时把身份注入 system，之后靠对话历史首轮保留，
             # 避免每轮在 system 重复出现名字诱导模型反复称呼
