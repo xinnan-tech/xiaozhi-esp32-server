@@ -50,6 +50,12 @@ class TTSProvider(TTSProviderBase):
         while not self.conn.stop_event.is_set():
             try:
                 message = self.tts_text_queue.get(timeout=1)
+                if self.conn.client_abort:
+                    logger.bind(tag=TAG).info("收到打断信息，终止TTS文本处理线程")
+                    continue
+                # 过滤旧消息：上一轮残留的文本不能在新一轮里被合成播报
+                if message.sentence_id != self.conn.sentence_id:
+                    continue
                 if message.sentence_type == SentenceType.FIRST:
                     # 初始化参数
                     self.processed_chars = 0
