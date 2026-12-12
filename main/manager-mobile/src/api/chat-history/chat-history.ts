@@ -13,6 +13,8 @@ import { http } from '@/http/request/alova'
 export function getChatSessions(agentId: string, params: GetSessionsParams) {
   return http.Get<ChatSessionsResponse>(`/agent/${agentId}/sessions`, {
     params,
+    // 刷新必须拿到新结果，不能复用上一次还没返回的分页请求。
+    shareRequest: false,
     meta: {
       ignoreAuth: false,
       toast: false,

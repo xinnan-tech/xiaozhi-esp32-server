@@ -1,9 +1,8 @@
 <script lang="ts" setup>
-import type { ChatSession } from '@/api/chat-history/types'
-import { computed, onMounted, ref } from 'vue'
+import type { ChatSession, ChatSessionsResponse } from '@/api/chat-history/types'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { getChatSessions } from '@/api/chat-history/chat-history'
 import { t } from '@/i18n'
-import { deepClone } from '@/utils'
 import { parseDateTime } from '@/utils/deviceTime.mjs'
 
 defineOptions({
@@ -42,78 +41,115 @@ safeAreaInsets = systemInfo.safeAreaInsets
 
 // 聊天会话数据
 const sessionList = ref<ChatSession[]>([])
-const loading = ref(false)
-const loadingMore = ref(false)
-const hasMore = ref(true)
-const currentPage = ref(0)
+const loadingPage = ref(0)
+const loading = computed(() => loadingPage.value === 1)
+const loadingMore = computed(() => loadingPage.value > 1)
+const total = ref<number | null>(null)
+const hasMore = computed(() => total.value !== null && sessionList.value.length < total.value)
 const pageSize = 10
+let latestRequest = 0
+let pendingLoadMore = false
 
 // 使用传入的智能体ID
 const currentAgentId = computed(() => {
   return props.agentId
 })
 
-// 加载聊天会话列表
-async function loadChatSessions(page = 1, isUpdate = false) {
+function refreshedSessions(first: ChatSessionsResponse) {
+  const previous = sessionList.value
+  const last = first.list[pageSize - 1]
+  if (!last || previous.length <= pageSize || total.value === null || first.total < total.value)
+    return first.list
+
+  // 首页最后一条仍在原首页且没有新消息，才能接上它后面的旧记录。
+  const old = previous.slice(0, pageSize).find(row => row.sessionId === last.sessionId)
+  if (!old || old.chatCount !== last.chatCount || old.createdAtTimestamp !== last.createdAtTimestamp)
+    return first.list
+
+  const ids = new Set(first.list.map(row => row.sessionId))
+  const merged = first.list.concat(previous.filter(row => !ids.has(row.sessionId)))
+  // 保留已展开的页数。最后一页未满时，不能用不完整的中间页继续翻页。
+  const count = Math.min(first.total, Math.ceil(previous.length / pageSize) * pageSize)
+  return merged.length < count ? first.list : merged.slice(0, count)
+}
+
+function canAppend(previous: ChatSession[], expectedTotal: number | null, next: ChatSessionsResponse) {
+  if (next.total !== expectedTotal)
+    return false
+  const ids = new Set(next.list.map(row => row.sessionId))
+  return !previous.some(row => ids.has(row.sessionId))
+}
+
+async function loadChatSessions(page: number) {
+  const request = ++latestRequest
+  loadingPage.value = page
   try {
     // 检查是否有当前选中的智能体
     if (!currentAgentId.value) {
       console.warn(t('chatHistory.noSelectedAgent'))
       sessionList.value = []
+      total.value = null
       return
     }
 
-    if (page === 1) {
-      loading.value = true
-    }
-    else {
-      loadingMore.value = true
-    }
-
-    const response = await getChatSessions(currentAgentId.value, {
-      page,
-      limit: pageSize,
-    })
+    const fetchPage = (page: number) => getChatSessions(currentAgentId.value, { page, limit: pageSize })
+    const response = await fetchPage(page)
+    if (request !== latestRequest)
+      return
 
     if (page === 1) {
-      const oldSessionList = deepClone(sessionList.value)
-      oldSessionList.splice(0, 10)
-      oldSessionList.unshift(...(response.list || []))
-      sessionList.value = isUpdate ? oldSessionList : response.list || []
+      sessionList.value = refreshedSessions(response)
+      total.value = response.total
+    }
+    else if (canAppend(sessionList.value, total.value, response)) {
+      sessionList.value.push(...response.list)
     }
     else {
-      sessionList.value.push(...(response.list || []))
-    }
+      // 翻页时顺序发生变化。先更新首页，再重读一次目标页，避免把旧页拼到新首页后漏掉会话。
+      const first = await fetchPage(1)
+      if (request !== latestRequest)
+        return
 
-    // 更新分页信息
-    hasMore.value = (response.list?.length || 0) === pageSize
-    currentPage.value = page
+      const updated = refreshedSessions(first)
+      const next = updated.length === (page - 1) * pageSize && updated.length < first.total
+        ? await fetchPage(page)
+        : null
+      if (request !== latestRequest)
+        return
+
+      sessionList.value = next && canAppend(updated, first.total, next)
+        ? updated.concat(next.list)
+        : first.list
+      total.value = first.total
+    }
   }
   catch (error) {
-    console.error(t('chatHistory.getChatSessionsFailed'), error)
-    if (page === 1) {
-      sessionList.value = []
-    }
+    if (request === latestRequest)
+      console.error(t('chatHistory.getChatSessionsFailed'), error)
   }
   finally {
-    loading.value = false
-    loadingMore.value = false
+    if (request === latestRequest) {
+      loadingPage.value = 0
+      if (pendingLoadMore) {
+        pendingLoadMore = false
+        await loadMore()
+      }
+    }
   }
 }
 
-// 暴露给父组件的刷新方法
-async function refresh() {
-  currentPage.value = 1
-  hasMore.value = true
-  await loadChatSessions(1, true)
+function refresh() {
+  return loadChatSessions(1)
 }
 
 // 暴露给父组件的加载更多方法
 async function loadMore() {
-  if (!hasMore.value || loadingMore.value) {
+  if (loading.value) {
+    pendingLoadMore = true
     return
   }
-  await loadChatSessions(currentPage.value + 1)
+  if (hasMore.value && !loadingMore.value)
+    await loadChatSessions(Math.floor(sessionList.value.length / pageSize) + 1)
 }
 
 // 格式化时间
@@ -165,14 +201,19 @@ function goToChatDetail(session: ChatSession) {
   })
 }
 
-onMounted(async () => {
-  // 智能体已简化为默认
-  loadChatSessions(1)
+onMounted(refresh)
+
+// 切换标签会销毁列表，但 uni-app 仍可能在页面返回时调用旧的 onShow。
+onUnmounted(() => {
+  latestRequest++
+  pendingLoadMore = false
+  total.value = null
+  sessionList.value = []
 })
 
 onShow(() => {
-  if (currentPage.value !== 0) {
-    loadChatSessions(1, true)
+  if (total.value !== null) {
+    refresh()
   }
 })
 
