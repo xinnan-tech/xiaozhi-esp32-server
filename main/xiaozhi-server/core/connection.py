@@ -1754,7 +1754,7 @@ class ConnectionHandler:
                 self.stop_event.set()
 
             # 清空任务队列
-            self.clear_queues()
+            self.clear_queues(include_reports=True)
 
             # 关闭WebSocket连接
             try:
@@ -1814,8 +1814,15 @@ class ConnectionHandler:
             if self.stop_event:
                 self.stop_event.set()
 
-    def clear_queues(self):
-        """清空所有任务队列"""
+    def clear_queues(self, *, include_reports=False):
+        """打断只清理播放队列；断开连接时才丢弃待上报记录。"""
+        if include_reports:
+            while True:
+                try:
+                    self.report_queue.get_nowait()
+                except queue.Empty:
+                    break
+                self.report_queue.task_done()
         if self.tts:
             self.logger.bind(tag=TAG).debug(
                 f"开始清理: TTS队列大小={self.tts.tts_text_queue.qsize()}, 音频队列大小={self.tts.tts_audio_queue.qsize()}"
@@ -1825,7 +1832,6 @@ class ConnectionHandler:
             for q in [
                 self.tts.tts_text_queue,
                 self.tts.tts_audio_queue,
-                self.report_queue,
             ]:
                 if not q:
                     continue
