@@ -53,21 +53,28 @@ class FakeConn:
         self.config = {"plugins": {"web_search": web_search_config}}
 
 
-async def test_searchapi_sends_bearer_key_engine_and_num(fake_http):
+async def test_searchapi_sends_bearer_key_and_engine(fake_http):
     await web_search_module._search_searchapi("sa-key", "上海天气", 5)
 
     [request] = fake_http.requests
     assert request["url"] == "https://www.searchapi.io/api/v1/search"
-    assert request["params"] == {"engine": "google", "q": "上海天气", "num": 5}
+    assert request["params"] == {"engine": "google", "q": "上海天气"}
     assert request["headers"]["Authorization"] == "Bearer sa-key"
     assert request["headers"]["User-Agent"] == "xiaozhi-esp32-server"
 
 
-@pytest.mark.parametrize(("max_results", "num"), [(0, 1), (50, 10)])
-async def test_searchapi_clamps_num(fake_http, max_results, num):
-    await web_search_module._search_searchapi("sa-key", "q", max_results)
+@pytest.mark.parametrize(("max_results", "printed"), [(1, 1), (5, 5), (50, 10)])
+async def test_searchapi_does_not_send_num_and_cuts_locally(fake_http, max_results, printed):
+    # Google phased num out: a page holds up to 10 results and max_results is applied here
+    fake_http.response = FakeResponse(
+        payload={"organic_results": [{"position": i, "title": f"T{i}", "snippet": f"S{i}"} for i in range(1, 11)]}
+    )
 
-    assert fake_http.requests[0]["params"]["num"] == num
+    result = await web_search_module._search_searchapi("sa-key", "q", max_results)
+
+    assert "num" not in fake_http.requests[0]["params"]
+    assert result.count("标题：") == printed
+    assert f"{printed}. 标题：T{printed}\n   摘要：S{printed}" in result
 
 
 async def test_searchapi_formats_titles_dates_and_snippets_without_urls(fake_http):
@@ -108,6 +115,20 @@ async def test_searchapi_no_results_is_a_200_with_error_text(fake_http):
     assert await web_search_module._search_searchapi("sa-key", "q", 3) == "未找到相关搜索结果。"
 
 
+async def test_searchapi_no_results_can_come_without_error_text(fake_http):
+    # the other shape seen live: no organic_results and no error field either
+    fake_http.response = FakeResponse(
+        payload={
+            "search_metadata": {"id": "search_abc", "status": "Success"},
+            "search_information": {"query_displayed": "q", "has_no_results_for": False},
+            "ai_overview": {"page_token": "token"},
+            "pagination": {"current": 1, "next": "https://www.google.com/search?q=q&start=10"},
+        }
+    )
+
+    assert await web_search_module._search_searchapi("sa-key", "q", 3) == "未找到相关搜索结果。"
+
+
 async def test_searchapi_empty_organic_results(fake_http):
     fake_http.response = FakeResponse(payload={"organic_results": []})
 
@@ -140,4 +161,4 @@ async def test_web_search_dispatches_to_searchapi(fake_http):
 
     assert response.action == Action.REQLLM
     assert response.result == "【联网搜索结果】\n1. 标题：T\n   摘要：S"
-    assert fake_http.requests[0]["params"] == {"engine": "google", "q": "q", "num": 3}
+    assert fake_http.requests[0]["params"] == {"engine": "google", "q": "q"}

@@ -256,8 +256,9 @@ async def _search_searchapi(api_key: str, query: str, max_results: int) -> str:
         "Authorization": f"Bearer {api_key}",
         "User-Agent": "xiaozhi-esp32-server",
     }
-    # SearchApi的num取1到10；谷歌实际返回条数可能略多于num，返回后再用max_results截一次
-    params = {"engine": "google", "q": query, "num": max(1, min(max_results, 10))}
+    # 谷歌已停用num参数，单页固定最多10条；实测带上num后返回条数常少于num，
+    # 所以这里不传，拿到整页后只在本地按max_results截取
+    params = {"engine": "google", "q": query}
     logger.bind(tag=TAG).debug(f"SearchApi搜索请求 | URL: {url} | params: {params}")
     async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=3.0)) as client:
         response = await client.get(url, params=params, headers=headers)
@@ -277,7 +278,7 @@ async def _search_searchapi(api_key: str, query: str, max_results: int) -> str:
         # 其余（400参数错误、5xx等）统一引导重试
         return "联网搜索请求失败，请稍后重试。"
 
-    # 没有结果时也是200，带 "error": "Google didn't return any results." 且没有organic_results
+    # 没有结果时也是200且没有organic_results（可能带 "error": "Google didn't return any results."，也可能不带error字段）
     results = data.get("organic_results") or []
     if not results:
         return "未找到相关搜索结果。"
