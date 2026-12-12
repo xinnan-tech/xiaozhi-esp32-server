@@ -8,6 +8,7 @@ import time
 import queue
 import asyncio
 import threading
+from functools import partial
 import traceback
 import subprocess
 import websockets
@@ -28,6 +29,7 @@ from core.utils.modules_initialize import (
     initialize_asr,
 )
 from core.handle.reportHandle import report, enqueue_tool_report
+from core.utils.llm_progress import watch_stream
 from core.providers.tts.default import DefaultTTS
 from concurrent.futures import ThreadPoolExecutor
 from core.utils.dialogue import Message, Dialogue
@@ -129,6 +131,7 @@ class ConnectionHandler:
         self.loop = None  # 在 handle_connection 中获取运行中的事件循环
         self.stop_event = threading.Event()
         self.executor = ThreadPoolExecutor(max_workers=5)
+        self._llm_reader_slots = threading.BoundedSemaphore(2)
 
         # 添加上报线程池
         self.report_queue = queue.Queue()
@@ -1283,7 +1286,8 @@ class ConnectionHandler:
 
             if self.intent_type == "function_call" and functions is not None:
                 # 使用支持functions的streaming接口
-                llm_responses = self.llm.response_with_functions(
+                llm_responses = partial(
+                    self.llm.response_with_functions,
                     self.session_id,
                     self.dialogue.get_llm_dialogue_with_memory(
                         memory_str, self.config.get("voiceprint", {}), speaker_for_system
@@ -1291,7 +1295,8 @@ class ConnectionHandler:
                     functions=functions,
                 )
             else:
-                llm_responses = self.llm.response(
+                llm_responses = partial(
+                    self.llm.response,
                     self.session_id,
                     self.dialogue.get_llm_dialogue_with_memory(
                         memory_str, self.config.get("voiceprint", {}), speaker_for_system
@@ -1308,9 +1313,12 @@ class ConnectionHandler:
         content_arguments = ""
         emotion_flag = True
         try:
-            for response in llm_responses:
-                if self.client_abort:
-                    break
+            for response in watch_stream(
+                llm_responses, self.config, self._llm_reader_slots,
+                lambda: self.client_abort or self.sentence_id != current_sentence_id,
+            ):
+                if self.client_abort or self.sentence_id != current_sentence_id:
+                    return
                 if self.intent_type == "function_call" and functions is not None:
                     content, tools_call = response
                     if "content" in response:
@@ -1374,6 +1382,8 @@ class ConnectionHandler:
                             )
                         )
         except Exception as e:
+            if self.client_abort or self.sentence_id != current_sentence_id:
+                return
             self.logger.bind(tag=TAG).error(f"LLM stream processing error: {e}")
             self.tts.tts_text_queue.put(
                 TTSMessageDTO(
