@@ -2,6 +2,7 @@ package xiaozhi.modules.security.config;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.apache.shiro.session.mgt.SessionManager;
@@ -9,6 +10,7 @@ import org.apache.shiro.spring.LifecycleBeanPostProcessor;
 import org.apache.shiro.spring.security.interceptor.AuthorizationAttributeSourceAdvisor;
 import org.apache.shiro.spring.web.ShiroFilterFactoryBean;
 import org.apache.shiro.web.config.ShiroFilterConfiguration;
+import org.springframework.beans.factory.annotation.Value;
 import org.apache.shiro.web.mgt.DefaultWebSecurityManager;
 import org.apache.shiro.web.mgt.WebSecurityManager;
 import org.apache.shiro.web.session.mgt.DefaultWebSessionManager;
@@ -19,6 +21,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Role;
 
 import jakarta.servlet.Filter;
+import xiaozhi.common.utils.CorsUtils;
 import xiaozhi.modules.security.oauth2.Oauth2Filter;
 import xiaozhi.modules.security.oauth2.Oauth2Realm;
 import xiaozhi.modules.security.secret.ServerSecretFilter;
@@ -52,7 +55,8 @@ public class ShiroConfig {
 
     @Bean("shiroFilter")
     public static ShiroFilterFactoryBean shirFilter(@Lazy WebSecurityManager securityManager,
-            @Lazy SysParamsService sysParamsService) {
+            @Lazy SysParamsService sysParamsService,
+            @Value("${cors.allowed-origins:}") String corsAllowedOrigins) {
         ShiroFilterConfiguration config = new ShiroFilterConfiguration();
         config.setFilterOncePerRequest(true);
 
@@ -61,10 +65,12 @@ public class ShiroConfig {
         shiroFilter.setShiroFilterConfiguration(config);
 
         Map<String, Filter> filters = new HashMap<>();
+        // 跨域来源白名单：未配置即不放行任何跨域来源
+        List<String> allowedOrigins = CorsUtils.parseAllowedOrigins(corsAllowedOrigins);
         // oauth过滤
-        filters.put("oauth2", new Oauth2Filter());
+        filters.put("oauth2", new Oauth2Filter(allowedOrigins));
         // 服务密钥过滤
-        filters.put("server", new ServerSecretFilter(sysParamsService));
+        filters.put("server", new ServerSecretFilter(sysParamsService, allowedOrigins));
         shiroFilter.setFilters(filters);
 
         // 添加Shiro的内置过滤器
