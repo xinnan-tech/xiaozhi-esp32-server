@@ -37,7 +37,7 @@
     FROM ai_agent_chat_history
     WHERE agent_id = #{agentId}
     GROUP BY session_id
-    ORDER BY MAX(created_at) DESC
+    ORDER BY MAX(created_at) DESC, session_id DESC
   </select>
 
   <select id="getAudioIdsByAgentId" resultType="java.lang.String">
