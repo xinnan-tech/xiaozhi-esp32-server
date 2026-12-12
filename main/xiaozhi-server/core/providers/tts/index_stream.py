@@ -93,7 +93,10 @@ class TTSProvider(TTSProviderBase):
             segment_text = textUtils.get_string_no_punctuation_or_emoji(remaining_text)
             if segment_text:
                 self.to_tts_single_stream(segment_text, is_last)
-                self.processed_chars += len(full_text)
+                # 只消费了 remaining_text 这一段，游标应推进到全文末尾。
+                # 累加 len(full_text) 会把游标推到全文长度之外，
+                # 导致下一段文本的开头被整段跳过（切分时取不到）。
+                self.processed_chars += len(remaining_text)
             else:
                 self._process_before_stop_play_files()
         else:
