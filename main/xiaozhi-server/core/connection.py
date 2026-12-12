@@ -483,7 +483,9 @@ class ConnectionHandler:
         self.reset_audio_states()
         if audio:
             asyncio.run_coroutine_threadsafe(
-                self.asr.handle_voice_stop(self, audio), self.loop
+                (self.asr._dispatch_utterance(self, audio)
+                 if getattr(self, "config", {}).get("asr_overlap_vad") is True
+                 else self.asr.handle_voice_stop(self, audio)), self.loop
             )
 
     async def _process_mqtt_audio_message(self, message):
@@ -1698,6 +1700,10 @@ class ConnectionHandler:
     async def close(self, ws=None):
         """资源清理方法"""
         try:
+            self._asr_closing = True
+            utterance = getattr(self, "_utterance_task", None)
+            if utterance is not None and utterance is not asyncio.current_task():
+                utterance.cancel()
             # 清理 VAD 连接资源
             if (
                     hasattr(self, "vad")

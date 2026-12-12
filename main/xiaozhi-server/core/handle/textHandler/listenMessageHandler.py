@@ -55,7 +55,10 @@ class ListenTextMessageHandler(TextMessageHandler):
                     conn.reset_audio_states()
 
                     if len(asr_audio_task) > 0:
-                        await conn.asr.handle_voice_stop(conn, asr_audio_task)
+                        if getattr(conn, "config", {}).get("asr_overlap_vad") is True:
+                            await conn.asr._dispatch_utterance(conn, asr_audio_task)
+                        else:
+                            await conn.asr.handle_voice_stop(conn, asr_audio_task)
         elif msg_json["state"] == "detect":
             conn.client_have_voice = False
             conn.reset_audio_states()
