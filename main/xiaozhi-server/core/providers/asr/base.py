@@ -6,6 +6,7 @@ import json
 import time
 import queue
 import shutil
+from core.utils.voice_timing import VoiceTiming
 import asyncio
 import tempfile
 import traceback
@@ -104,6 +105,7 @@ class ASRProviderBase(ABC):
         """并行处理ASR和声纹识别"""
         try:
             total_start_time = time.monotonic()
+            timing = VoiceTiming(conn.logger) if getattr(conn, "config", {}).get("voice_timing") is True else None
 
             # 数据已经是PCM直接使用
             pcm_data = asr_audio_task
@@ -119,11 +121,15 @@ class ASRProviderBase(ABC):
                 asr_audio_task, conn.session_id
             )
 
+            if timing:
+                asr_task = timing.measure(asr_task, "asr_done")
             if conn.voiceprint_provider and wav_data:
                 voiceprint_task = conn.voiceprint_provider.identify_speaker_detail(
                     wav_data, conn.session_id
                 )
                 # 并发等待两个结果
+                if timing:
+                    voiceprint_task = timing.measure(voiceprint_task, "voiceprint_done")
                 asr_result, voiceprint_result = await asyncio.gather(
                     asr_task, voiceprint_task, return_exceptions=True
                 )
@@ -192,7 +198,13 @@ class ASRProviderBase(ABC):
                 audio_snapshot = asr_audio_task.copy()
                 enqueue_asr_report(conn, enhanced_text, audio_snapshot)
                 # 使用自定义模块进行上报
-                await startToChat(conn, enhanced_text, speaker=speaker)
+                if timing:
+                    timing.mark("route_start")
+                    await startToChat(conn, enhanced_text, speaker=speaker, timing=timing)
+                else:
+                    await startToChat(conn, enhanced_text, speaker=speaker)
+            elif timing:
+                timing.mark("no_text", final=True)
         except Exception as e:
             logger.bind(tag=TAG).error(f"处理语音停止失败: {e}")
             import traceback
