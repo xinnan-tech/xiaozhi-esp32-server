@@ -28,6 +28,7 @@ from core.utils.modules_initialize import (
     initialize_asr,
 )
 from core.handle.reportHandle import report, enqueue_tool_report
+from core.utils.report_queue import ReportQueue
 from core.providers.tts.default import DefaultTTS
 from concurrent.futures import ThreadPoolExecutor
 from core.utils.dialogue import Message, Dialogue
@@ -131,7 +132,7 @@ class ConnectionHandler:
         self.executor = ThreadPoolExecutor(max_workers=5)
 
         # 添加上报线程池
-        self.report_queue = queue.Queue()
+        self.report_queue = ReportQueue(self.config.get("report_queue_size", 64))
         self.report_thread = None
         # 未来可以通过修改此处，调节asr的上报和tts的上报，目前默认都开启
         self.report_asr_enable = self.read_config_from_api
