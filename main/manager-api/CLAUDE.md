@@ -8,6 +8,7 @@
 
 - 2026-12-08：首次生成。
 - 2026-12-09：新增「鉴权链路深入（Shiro + OAuth2 风格 Token）」章节。
+- 2026-12-13：新增「已知问题与上游修复进展」章节。
 
 ---
 
@@ -412,3 +413,27 @@ service 层 requireAgentPermission  →  资源归属（超管 或 agent.userId 
 | 3 | **声纹识别的归属校验依赖 `isAudioOwnedByAgent`**，而 `getVoicePrintAudioWAV` 先查归属再取音频（`:270-291`）；若该校验被绕过即可用任意 `audioId` 注册声纹 | `AgentVoicePrintServiceImpl.java:270-278` |
 | 4 | **声纹接口的鉴权头由配置拼装**（`getAuthorization(uri)`，`:256`），需确认配置项不是明文硬编码 | `AgentVoicePrintServiceImpl.java:222-268` |
 | 5 | `AgentServiceImpl` 有 **3 个 `updateAgentById` 重载 + 2 个 `getAgentById` 重载**，参数组合容易混淆（`(dto)` / `(dto,userId)` / `(dto,boolean)`），其中 `boolean` 与 `Long` 重载在调用处需靠类型区分 | `AgentServiceImpl.java:347-361` |
+
+## 已知问题与上游修复进展（2026-12-13）
+
+本轮深挖定位的 3 项 manager-api 缺陷，均已提交上游，本仓分支已就绪：
+
+| 缺陷 | 上游 | 状态 |
+|---|---|---|
+| CORS 全开：`allowedOriginPatterns("*")` + `allowCredentials(true)`，且两个鉴权 Filter 在 401 响应里无条件回显 `Origin`（任意站点可读 401 响应体） | [PR #3619](https://github.com/xinnan-tech/xiaozhi-esp32-server/pull/3619) | OPEN，CI 全绿 |
+| 智能体归属校验：无 userId 的 `getAgentById(String)`「有登录态才校验归属」，管理端误用则 service 层静默放行 | [PR #3621](https://github.com/xinnan-tech/xiaozhi-esp32-server/pull/3621) | OPEN，CI 全绿 |
+| `server.secret` 默认值是字面量 `'null'`（`isBlank("null")` 为 false → `Bearer null` 可通过服务间认证；`POST /config/server-base` 只需该 header 即返回供应商原始 api_key） | [issue #3620](https://github.com/xinnan-tech/xiaozhi-esp32-server/issues/3620) | 等维护者在「启动期生成 / 过滤期拒绝 / 改默认值+迁移」中定方向 |
+
+| 上游 | 本仓分支 | 草稿 |
+|---|---|---|
+| #3619 | `fix/manager-api-cors-allowlist` | `.pr-drafts/18-manager-api-cors-allowlist.md` |
+| #3621 | `refactor/manager-api-agent-ownership-entry` | `.pr-drafts/20-manager-api-agent-ownership-entry.md` |
+| #3620 | —（待维护者定方向后再提） | `.pr-drafts/bodies/issue-server-secret-default.body.md` |
+
+### ⚠️ 排查过的一个坑
+
+「未登录就跳过归属校验」看起来是漏洞，但**不能简单收紧**：无 userId 的 `getAgentById` 有 6 处调用，**全部**在服务间链路（`/config/agent-models`、`/agent/chat-summary/*`、`/agent/chat-title/*`），而这些链路**没有用户登录态**，凭证由 `server.secret` 承担 —— 收紧会直接打断 Python 端拉配置与聊天摘要/标题。
+
+管理端 `/agent/**` 下只有 `chat-history/download` 与 `play` 是 anon，两者都不走 `getAgentById`，其余路径都要过 oauth2 filter → **目前不存在可实际利用的越权路径**。PR #3621 的做法是**把隐式契约变显式**（拆成 `getAgentById(id,userId)` 与 `getAgentByIdForServerAccess(id)`），而不是改变判定。
+
+相关材料：`.pr-drafts/upstream-status-2026-12-12.md`、`.pr-drafts/issue-triage.md`。

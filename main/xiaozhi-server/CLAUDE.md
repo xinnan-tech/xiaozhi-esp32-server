@@ -8,6 +8,7 @@
 
 - 2026-12-08：首次生成。
 - 2026-12-09：新增「核心会话状态机（ConnectionHandler 深入）」章节。
+- 2026-12-13：新增「已知问题与上游修复进展」章节。
 
 ---
 
@@ -640,3 +641,23 @@ graph TD
 | 7 | **IoT 工具名用下划线编码，解析有歧义**：`get_<设备>_<属性>` 用 `split("_", 2)`、`<设备>_<方法>` 用 `split("_", 1)`。设备名或属性名本身含下划线时会被拆错 | `device_iot/iot_executor.py:28-33,56-59` |
 | 8 | **`ToolManager.get_all_tools()` 对单个执行器异常是「记录后继续」**：某个执行器取工具失败只打一条 error，其余执行器的工具照常返回（可用但会缺工具） | `unified_tool_manager.py:43-44` |
 | 9 | 服务端 MCP 调用带**重试**（3 次、间隔 2 秒，失败时尝试重连），因此一次工具调用的最坏耗时约 6 秒以上，会顶满 `tool_call_timeout`（默认 30 秒） | `server_mcp/mcp_manager.py:119-120,135-144` |
+
+## 已知问题与上游修复进展（2026-12-13）
+
+本轮深挖定位的 3 项 xiaozhi-server 缺陷，均已提交上游 PR，本仓分支已就绪，等待上游合并：
+
+| 缺陷 | 上游 | 状态 |
+|---|---|---|
+| TTS 分句游标越界：`_process_remaining_text_stream` 累加 `len(full_text)` 而非 `len(remaining_text)`，游标越过全文末尾，下一段文本开头被吞 | [PR #3616](https://github.com/xinnan-tech/xiaozhi-esp32-server/pull/3616) | OPEN，CI 全绿 |
+| `index_stream` / `minimax_httpstream` 覆写的 `tts_text_priority_thread` 缺 `client_abort` + `sentence_id` 两道检查，打断后残留旧句仍被合成播报 | [PR #3618](https://github.com/xinnan-tech/xiaozhi-esp32-server/pull/3618) | OPEN，CI 全绿；已在 [PR #3557](https://github.com/xinnan-tech/xiaozhi-esp32-server/pull/3557) 下留言询问是否并入 |
+| IoT 工具执行失败时异常被完全吞掉（`except Exception as e` 既不使用也不记录） | [PR #3617](https://github.com/xinnan-tech/xiaozhi-esp32-server/pull/3617) | OPEN，CI 全绿 |
+
+| 上游 | 本仓分支 | 草稿 |
+|---|---|---|
+| #3616 | `fix/tts-segment-cursor-overflow` | `.pr-drafts/15-tts-segment-cursor-overflow.md` |
+| #3617 | `fix/iot-tool-error-logging` | `.pr-drafts/16-iot-tool-error-logging.md` |
+| #3618 | `fix/single-stream-tts-turn-filter` | `.pr-drafts/17-single-stream-tts-turn-filter.md` |
+
+相关材料：`.pr-drafts/upstream-status-2026-12-12.md`（8 项缺陷的上游状态判定与修法）、`.pr-drafts/issue-triage.md`（上游未解决 issue 清单）。
+
+> 上述 PR 上游合并后，本仓对应分支即可 rebase 丢弃；若上游改了同一处（如 #3557 也在改 `tts/base.py`），需 rebase 后再合。
