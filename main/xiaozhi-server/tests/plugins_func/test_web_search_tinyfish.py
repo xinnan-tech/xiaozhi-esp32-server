@@ -105,8 +105,8 @@ async def test_tinyfish_empty_results(fake_http):
     [
         (401, "INVALID_API_KEY", "联网搜索请求失败，请检查API Key是否正确。"),
         (401, "MISSING_API_KEY", "联网搜索请求失败，请检查API Key是否正确。"),
-        (402, "INSUFFICIENT_CREDITS", "联网搜索额度已用完，请检查TinyFish账户余额或等待每日额度重置。"),
-        (402, "FREE_ALLOWANCE_EXHAUSTED", "联网搜索额度已用完，请检查TinyFish账户余额或等待每日额度重置。"),
+        (402, "INSUFFICIENT_CREDITS", "联网搜索请求被拒绝，请检查TinyFish账户。"),
+        (402, "FREE_ALLOWANCE_EXHAUSTED", "联网搜索请求被拒绝，请检查TinyFish账户。"),
         (400, "INVALID_INPUT", "联网搜索请求失败，请稍后重试。"),
         (429, "RATE_LIMIT_EXCEEDED", "联网搜索请求失败，请稍后重试。"),
         (503, "SERVICE_BUSY", "联网搜索请求失败，请稍后重试。"),
@@ -120,7 +120,7 @@ async def test_tinyfish_error_code(fake_http, status, code, message):
     assert await web_search_module._search_tinyfish("tf-key", "q", 3) == message
 
 
-async def test_tinyfish_daily_allowance_exhausted_as_429(fake_http):
+async def test_tinyfish_429_with_reason_asks_for_account_check(fake_http):
     fake_http.response = FakeResponse(
         status_code=429,
         payload={"error": {"code": "RATE_LIMIT_EXCEEDED", "message": "denied", "details": {"reason": "free_allowance_exhausted"}}},
@@ -128,7 +128,7 @@ async def test_tinyfish_daily_allowance_exhausted_as_429(fake_http):
 
     assert (
         await web_search_module._search_tinyfish("tf-key", "q", 3)
-        == "联网搜索额度已用完，请检查TinyFish账户余额或等待每日额度重置。"
+        == "联网搜索请求被拒绝，请检查TinyFish账户。"
     )
 
 
