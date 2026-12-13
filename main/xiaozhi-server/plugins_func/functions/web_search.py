@@ -282,7 +282,8 @@ async def _search_tinyfish(api_key: str, query: str, max_results: int) -> str:
         reason = details.get("reason", "") if isinstance(details, dict) else ""
         # 402，或429且details.reason为free_allowance_exhausted：账户当前不能完成搜索，需要检查账户
         if response.status_code == 402 or reason == "free_allowance_exhausted":
-            return "联网搜索请求被拒绝，请检查TinyFish账户。"
+            status = f"HTTP {response.status_code} {code or ''}".strip()
+            return f"联网搜索请求被拒绝（TinyFish {status}），请检查TinyFish账户。"
         # 其余（400参数错误、429限流、5xx暂时性故障等）统一引导重试
         return "联网搜索请求失败，请稍后重试。"
 

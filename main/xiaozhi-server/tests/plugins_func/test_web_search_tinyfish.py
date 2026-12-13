@@ -105,8 +105,7 @@ async def test_tinyfish_empty_results(fake_http):
     [
         (401, "INVALID_API_KEY", "联网搜索请求失败，请检查API Key是否正确。"),
         (401, "MISSING_API_KEY", "联网搜索请求失败，请检查API Key是否正确。"),
-        (402, "INSUFFICIENT_CREDITS", "联网搜索请求被拒绝，请检查TinyFish账户。"),
-        (402, "FREE_ALLOWANCE_EXHAUSTED", "联网搜索请求被拒绝，请检查TinyFish账户。"),
+        (402, "INSUFFICIENT_CREDITS", "联网搜索请求被拒绝（TinyFish HTTP 402 INSUFFICIENT_CREDITS），请检查TinyFish账户。"),
         (400, "INVALID_INPUT", "联网搜索请求失败，请稍后重试。"),
         (429, "RATE_LIMIT_EXCEEDED", "联网搜索请求失败，请稍后重试。"),
         (503, "SERVICE_BUSY", "联网搜索请求失败，请稍后重试。"),
@@ -128,7 +127,7 @@ async def test_tinyfish_429_with_reason_asks_for_account_check(fake_http):
 
     assert (
         await web_search_module._search_tinyfish("tf-key", "q", 3)
-        == "联网搜索请求被拒绝，请检查TinyFish账户。"
+        == "联网搜索请求被拒绝（TinyFish HTTP 429 RATE_LIMIT_EXCEEDED），请检查TinyFish账户。"
     )
 
 
@@ -149,3 +148,12 @@ async def test_web_search_dispatches_to_tinyfish(fake_http):
     assert response.action == Action.REQLLM
     assert response.result == "【联网搜索结果】\n1. 标题：T\n   摘要：S"
     assert fake_http.requests[0]["params"] == {"query": "q"}
+
+
+async def test_tinyfish_402_without_json_body(fake_http):
+    fake_http.response = FakeResponse(status_code=402, invalid_json=True)
+
+    assert (
+        await web_search_module._search_tinyfish("tf-key", "q", 3)
+        == "联网搜索请求被拒绝（TinyFish HTTP 402），请检查TinyFish账户。"
+    )
