@@ -29,15 +29,22 @@ public interface AgentService extends BaseService<AgentEntity> {
     PageData<AgentEntity> adminAgentList(Map<String, Object> params);
 
     /**
-     * 根据ID获取智能体
+     * 根据ID获取智能体，**不校验数据归属**。
+     *
+     * <p>仅供 server-secret 保护的服务间链路使用：Python 端拉取智能体配置、生成聊天摘要/标题。
+     * 这些链路没有用户登录态，凭证校验由 server.secret 承担。
+     *
+     * <p>管理端接口请用 {@link #getAgentById(String, Long)}，它会强制校验归属。
      *
      * @param id 智能体ID
      * @return 智能体实体
      */
-    AgentInfoVO getAgentById(String id);
+    AgentInfoVO getAgentByIdForServerAccess(String id);
 
     /**
      * 根据ID获取当前用户有权访问的智能体
+     *
+     * <p>强制校验归属：当前登录用户必须是该智能体的属主，或为超级管理员。
      *
      * @param id     智能体ID
      * @param userId 当前用户ID
