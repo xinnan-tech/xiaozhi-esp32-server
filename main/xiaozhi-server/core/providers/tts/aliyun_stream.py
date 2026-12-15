@@ -13,7 +13,6 @@ import websockets
 from asyncio import Task
 from urllib import parse
 from datetime import datetime
-from typing import Callable, Any
 from config.logger import setup_logging
 from core.utils.tts import MarkdownCleaner
 from core.providers.tts.base import TTSProviderBase
@@ -186,7 +185,11 @@ class TTSProvider(TTSProviderBase):
                 logger.bind(tag=TAG).warning("Token已过期，正在自动刷新...")
                 self._refresh_token()
             current_time = time.time()
-            if self.ws and current_time - self.last_active_time < 10:
+            if (
+                self.ws
+                and self.ws.close_code is None
+                and current_time - self.last_active_time < 10
+            ):
                 # 10秒内才可以复用链接进行连续对话
                 self.task_id = uuid.uuid4().hex
                 logger.bind(tag=TAG).debug(f"使用已有链接..., task_id: {self.task_id}")
@@ -220,12 +223,17 @@ class TTSProvider(TTSProviderBase):
                 message = self.tts_text_queue.get(timeout=1)
 
                 if self.conn.client_abort:
-                    logger.bind(tag=TAG).info("收到打断信息，终止TTS文本处理线程")
-                    asyncio.run_coroutine_threadsafe(
-                        self.finish_session(self.conn.sentence_id),
-                        loop=self.conn.loop,
-                    )
-                    continue
+                    try:
+                        logger.bind(tag=TAG).info("收到打断信息，终止TTS文本处理线程")
+                        if self.activate_session:
+                            asyncio.run_coroutine_threadsafe(
+                                self.finish_session(self.task_id),
+                                loop=self.conn.loop,
+                            )
+                        continue
+                    except Exception as e:
+                        logger.bind(tag=TAG).error(f"取消TTS会话失败: {str(e)}")
+                        continue
 
                 # 过滤旧消息：检查sentence_id是否匹配
                 if message.sentence_id != self.conn.sentence_id:
@@ -240,18 +248,24 @@ class TTSProvider(TTSProviderBase):
                     self.reset_stream_state()
                     # 初始化参数
                     try:
-                        logger.bind(tag=TAG).debug("开始启动TTS会话...")
+                        # 只建连，会话等文本到达再开启
+                        logger.bind(tag=TAG).debug("准备TTS连接（暂不开启会话）...")
+                        if self.activate_session:
+                            future = asyncio.run_coroutine_threadsafe(
+                                self.close(),
+                                loop=self.conn.loop,
+                            )
+                            future.result(timeout=self.tts_timeout)
                         future = asyncio.run_coroutine_threadsafe(
-                            self.start_session(self.task_id),
+                            self._ensure_connection(),
                             loop=self.conn.loop,
                         )
                         future.result(timeout=self.tts_timeout)
                         self.before_stop_play_files.clear()
-                        logger.bind(tag=TAG).debug("TTS会话启动成功")
+                        logger.bind(tag=TAG).debug("TTS连接准备完成")
 
                     except Exception as e:
-                        logger.bind(tag=TAG).error(f"启动TTS会话失败: {str(e)}")
-                        continue
+                        logger.bind(tag=TAG).error(f"准备TTS连接失败: {str(e)}")
 
                 elif ContentType.TEXT == message.content_type:
                     if message.content_detail:
@@ -278,6 +292,17 @@ class TTSProvider(TTSProviderBase):
                 if message.sentence_type == SentenceType.LAST:
                     try:
                         logger.bind(tag=TAG).debug("开始结束TTS会话...")
+                        # 句尾替换词滑窗残留补发
+                        if self._pending_prefix:
+                            future = asyncio.run_coroutine_threadsafe(
+                                self.text_to_speak(self._pending_prefix, None),
+                                loop=self.conn.loop,
+                            )
+                            future.result(timeout=self.tts_timeout)
+                        if not self.activate_session:
+                            # 本轮无文本，未开启会话，直接收尾
+                            self._process_before_stop_play_files()
+                            continue
                         future = asyncio.run_coroutine_threadsafe(
                             self.finish_session(self.task_id),
                             loop=self.conn.loop,
@@ -296,18 +321,22 @@ class TTSProvider(TTSProviderBase):
 
     async def text_to_speak(self, text, _):
         try:
-            if self.ws is None:
-                logger.bind(tag=TAG).warning(f"WebSocket连接不存在，终止发送文本")
-                return
             filtered_text = MarkdownCleaner.clean_markdown(text)
 
             if filtered_text:
                 # 使用滑动窗口匹配处理跨分片的替换词
                 confirmed_texts, self._pending_prefix = self._match_stream_text(filtered_text)
+                confirmed_texts = [txt for txt in confirmed_texts if txt]
+                if not confirmed_texts:
+                    return
+
+                # 有文本时才开启会话
+                if not self.activate_session:
+                    await self.start_session(self.task_id)
 
                 # 发送每个确定的文本片段
                 for txt in confirmed_texts:
-                    if txt and self.ws:
+                    if self.ws:
                         run_request = {
                             "header": {
                                 "message_id": uuid.uuid4().hex,
@@ -339,9 +368,6 @@ class TTSProvider(TTSProviderBase):
             if self.activate_session:
                 await self.close()
 
-            # 设置会话激活标志
-            self.activate_session = True
-
             # 建立新连接
             await self._ensure_connection()
 
@@ -349,6 +375,9 @@ class TTSProvider(TTSProviderBase):
             if self._monitor_task is None or self._monitor_task.done():
                 logger.bind(tag=TAG).debug("启动监听任务...")
                 self._monitor_task = asyncio.create_task(self._start_monitor_tts_response())
+
+            # 连接就绪后再标记会话激活，避免旧监听任务退出时重置标志
+            self.activate_session = True
 
             start_request = {
                 "header": {
@@ -416,6 +445,7 @@ class TTSProvider(TTSProviderBase):
 
     async def _start_monitor_tts_response(self):
         """监听TTS响应 - 长期运行"""
+        self.ensure_encoder()
         try:
             while not self.conn.stop_event.is_set():
                 try:
@@ -431,9 +461,6 @@ class TTSProvider(TTSProviderBase):
 
                             # 只处理当前活跃会话的响应
                             if task_id and self.task_id != task_id:
-                                if event_name in ["SynthesisCompleted", "TaskFailed"]:
-                                    logger.bind(tag=TAG).debug(f"收到残余下行结束响应重置会话状态～～")
-                                    self.activate_session = False
                                 continue
 
                             if event_name == "SynthesisStarted":
@@ -455,6 +482,8 @@ class TTSProvider(TTSProviderBase):
                             elif event_name == "SynthesisCompleted":
                                 logger.bind(tag=TAG).debug(f"会话结束～～")
                                 self.activate_session = False
+                                # 合成完成，flush编码器残帧，避免句尾丢帧
+                                self.opus_encoder.encode_pcm_to_opus_stream(b"", True, self.handle_opus)
                                 self._process_before_stop_play_files()
                         except json.JSONDecodeError:
                             logger.bind(tag=TAG).warning("收到无效的JSON消息")
@@ -469,35 +498,16 @@ class TTSProvider(TTSProviderBase):
                         f"处理TTS响应时出错: {e}\n{traceback.format_exc()}"
                     )
                     break
-            # 连接异常时关闭WebSocket
+
+        # 监听任务退出时关闭连接并清理引用
+        finally:
             if self.ws:
                 try:
                     await self.ws.close()
                 except:
                     pass
                 self.ws = None
-        # 监听任务退出时清理引用
-        finally:
-            self.activate_session = False
             self._monitor_task = None
-
-    def audio_to_opus_data_stream(
-        self, audio_file_path, callback: Callable[[Any], Any] = None
-    ):
-        """重写父类方法：使用独立的临时编码器处理音频文件，避免与TTS流式编码器并发冲突。
-        双流式TTS中，monitor任务在event loop线程接收TTS音频并使用self.opus_encoder编码，
-        同时tts_text_priority_thread处理音乐文件也使用self.opus_encoder，
-        共享的encoder.buffer非线程安全，并发访问会导致SILK resampler断言失败。
-        """
-        from core.utils.util import audio_to_data_stream
-
-        return audio_to_data_stream(
-            audio_file_path,
-            is_opus=True,
-            callback=callback,
-            sample_rate=self.conn.sample_rate,
-            opus_encoder=None,
-        )
 
     async def _cancel_monitor_task(self):
         """取消监听任务"""
@@ -513,6 +523,9 @@ class TTSProvider(TTSProviderBase):
 
     def to_tts(self, text: str) -> list:
         """非流式TTS处理，用于测试及保存音频文件的场景"""
+        self.ensure_encoder()
+        # 临时编码器，不与 monitor 共享
+        enc = self._new_encoder()
         try:
             # 创建新的事件循环
             loop = asyncio.new_event_loop()
@@ -611,7 +624,7 @@ class TTSProvider(TTSProviderBase):
                     while not synthesis_completed:
                         msg = await ws.recv()
                         if isinstance(msg, (bytes, bytearray)):
-                            self.opus_encoder.encode_pcm_to_opus_stream(
+                            enc.encode_pcm_to_opus_stream(
                                 msg,
                                 end_of_stream=False,
                                 callback=lambda opus: audio_data.append(opus)
@@ -622,6 +635,12 @@ class TTSProvider(TTSProviderBase):
                             event_name = header.get("name")
                             if event_name == "SynthesisCompleted":
                                 synthesis_completed = True
+                                # 合成完成，flush编码器残帧，避免句尾丢帧
+                                enc.encode_pcm_to_opus_stream(
+                                    b"",
+                                    end_of_stream=True,
+                                    callback=lambda opus: audio_data.append(opus)
+                                )
                                 logger.bind(tag=TAG).debug("TTS合成完成")
                             elif event_name == "TaskFailed":
                                 error_info = data.get("payload", {}).get(

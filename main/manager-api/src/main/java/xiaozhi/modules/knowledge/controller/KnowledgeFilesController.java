@@ -41,7 +41,7 @@ public class KnowledgeFilesController {
      * 
      * @param datasetId 知识库ID
      */
-    private void validateKnowledgeBasePermission(String datasetId) {
+    private KnowledgeBaseDTO validateKnowledgeBasePermission(String datasetId) {
         // 获取当前登录用户ID
         Long currentUserId = SecurityUser.getUserId();
 
@@ -52,6 +52,7 @@ public class KnowledgeFilesController {
         if (knowledgeBase.getCreator() == null || !knowledgeBase.getCreator().equals(currentUserId)) {
             throw new RenException(ErrorCode.NO_PERMISSION);
         }
+        return knowledgeBase;
     }
 
     @GetMapping("/documents")
@@ -196,11 +197,10 @@ public class KnowledgeFilesController {
             @RequestBody RetrievalDTO.TestReq req) {
 
         // 验证知识库权限
-        validateKnowledgeBasePermission(datasetId);
+        KnowledgeBaseDTO pathDataset = validateKnowledgeBasePermission(datasetId);
 
-        // 业务下沉逻辑：如果未指定知识库ID，则设为当前路径中的 datasetId
         if (req.getDatasetIds() == null || req.getDatasetIds().isEmpty()) {
-            req.setDatasetIds(java.util.Arrays.asList(datasetId));
+            req.setDatasetIds(List.of(pathDataset.getDatasetId()));
         }
 
         // [Reinforce] 强管控分页参数，防止 RAGFlow 端出现 Negative Slicing 报错

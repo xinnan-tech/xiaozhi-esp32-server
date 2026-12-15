@@ -1,4 +1,4 @@
-import { log } from '../../utils/logger.js?v=0205';
+import { log } from '../../utils/logger.js?v=0207';
 
 // ==========================================
 // MCP 工具管理逻辑

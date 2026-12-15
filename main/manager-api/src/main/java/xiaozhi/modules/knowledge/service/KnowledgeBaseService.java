@@ -7,7 +7,7 @@ import xiaozhi.common.page.PageData;
 import xiaozhi.common.service.BaseService;
 import xiaozhi.modules.knowledge.dto.KnowledgeBaseDTO;
 import xiaozhi.modules.knowledge.entity.KnowledgeBaseEntity;
-import xiaozhi.modules.model.entity.ModelConfigEntity;
+import xiaozhi.modules.model.dto.ModelBasicInfoDTO;
 
 /**
  * 知识库知识库服务接口
@@ -92,7 +92,7 @@ public interface KnowledgeBaseService extends BaseService<KnowledgeBaseEntity> {
      * 
      * @return RAG模型列表
      */
-    List<ModelConfigEntity> getRAGModels();
+    List<ModelBasicInfoDTO> getRAGModels();
 
     /**
      * 更新知识库统计信息 (用于被文件服务回调)

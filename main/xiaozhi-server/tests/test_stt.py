@@ -33,6 +33,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 _ASSETS_DIR = Path(__file__).resolve().parent.parent / "config" / "assets"
 
 
+@pytest.fixture(autouse=True)
+def _no_memory_gate(monkeypatch):
+    """本地 ASR 加载前会读真实可用内存，测试里固定为充足，避免随机器波动。"""
+    from core.utils import asr as asr_module
+
+    monkeypatch.setattr(asr_module, "available_memory", lambda *a, **k: 8 * 1024**3)
+
+
 def _build_provider():
     name = get_selected_provider_name("ASR")
     if not name:

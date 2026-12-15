@@ -1,28 +1,21 @@
-// Audio recording module
-import { log } from '../../utils/logger.js?v=0205';
-import { initOpusEncoder } from './opus-codec.js?v=0205';
-import { getAudioPlayer } from './player.js?v=0205';
+// Audio recording module（上行纯 PCM：16k 单声道，直接发裸流）
+import { log } from '../../utils/logger.js?v=0207';
+import { getAudioPlayer } from './player.js?v=0207';
 
 // Audio recorder class
 export class AudioRecorder {
     constructor() {
         this.isRecording = false;
         this.audioContext = null;
-        this.analyser = null;
+        this.ownsContext = false; // 自建上下文，stop 时需 close
         this.audioProcessor = null;
         this.audioProcessorType = null;
         this.audioSource = null;
-        this.opusEncoder = null;
         this.pcmDataBuffer = new Int16Array();
-        this.audioBuffers = [];
-        this.totalAudioSize = 0;
-        this.visualizationRequest = null;
         this.recordingTimer = null;
         this.websocket = null;
         // Callback functions
         this.onRecordingStart = null;
-        this.onRecordingStop = null;
-        this.onVisualizerUpdate = null;
     }
 
     // Set WebSocket instance
@@ -33,14 +26,6 @@ export class AudioRecorder {
     // Get AudioContext instance
     getAudioContext() {
         return getAudioPlayer().getAudioContext();
-    }
-
-    // Initialize encoder
-    initEncoder() {
-        if (!this.opusEncoder) {
-            this.opusEncoder = initOpusEncoder();
-        }
-        return this.opusEncoder;
     }
 
     // PCM processor code
@@ -89,7 +74,6 @@ export class AudioRecorder {
 
     // Create audio processor
     async createAudioProcessor() {
-        this.audioContext = this.getAudioContext();
         try {
             if (this.audioContext.audioWorklet) {
                 const blob = new Blob([this.getAudioProcessorCode()], { type: 'application/javascript' });
@@ -146,69 +130,67 @@ export class AudioRecorder {
 
     // Process PCM buffer data
     processPCMBuffer(buffer) {
-        if (!this.isRecording) return;
+        // stop 后 worklet 尾帧仍需发完
         const newBuffer = new Int16Array(this.pcmDataBuffer.length + buffer.length);
         newBuffer.set(this.pcmDataBuffer);
         newBuffer.set(buffer, this.pcmDataBuffer.length);
         this.pcmDataBuffer = newBuffer;
-        const samplesPerFrame = 960;
+        const samplesPerFrame = 960;  // 16k 下 60ms 一帧
         while (this.pcmDataBuffer.length >= samplesPerFrame) {
             const frameData = this.pcmDataBuffer.slice(0, samplesPerFrame);
             this.pcmDataBuffer = this.pcmDataBuffer.slice(samplesPerFrame);
-            this.encodeAndSendOpus(frameData);
+            this.sendPcmFrame(frameData);
+        }
+        // 尾帧剩余直接发完
+        if (!this.isRecording && this.pcmDataBuffer.length > 0) {
+            this.flushPcmBuffer();
         }
     }
 
-    // Encode and send Opus data
-    encodeAndSendOpus(pcmData = null) {
-        if (!this.opusEncoder) {
-            log('Opus编码器未初始化', 'error');
+    // 发送裸 PCM 帧（16bit 小端）
+    sendPcmFrame(pcmData) {
+        if (!this.websocket || this.websocket.readyState !== WebSocket.OPEN) {
             return;
         }
         try {
-            if (pcmData) {
-                const opusData = this.opusEncoder.encode(pcmData);
-                if (opusData && opusData.length > 0) {
-                    this.audioBuffers.push(opusData.buffer);
-                    this.totalAudioSize += opusData.length;
-                    if (this.websocket && this.websocket.readyState === WebSocket.OPEN) {
-                        try {
-                            this.websocket.send(opusData.buffer);
-                        } catch (error) {
-                            log(`WebSocket发送错误: ${error.message}`, 'error');
-                        }
-                    }
-                } else {
-                    log('Opus编码失败，未返回有效数据', 'error');
-                }
-            } else {
-                if (this.pcmDataBuffer.length > 0) {
-                    const samplesPerFrame = 960;
-                    if (this.pcmDataBuffer.length < samplesPerFrame) {
-                        const paddedBuffer = new Int16Array(samplesPerFrame);
-                        paddedBuffer.set(this.pcmDataBuffer);
-                        this.encodeAndSendOpus(paddedBuffer);
-                    } else {
-                        this.encodeAndSendOpus(this.pcmDataBuffer.slice(0, samplesPerFrame));
-                    }
-                    this.pcmDataBuffer = new Int16Array(0);
-                }
-            }
+            this.websocket.send(pcmData.buffer);
         } catch (error) {
-            log(`Opus编码错误: ${error.message}`, 'error');
+            log(`WebSocket发送错误: ${error.message}`, 'error');
+        }
+    }
+
+    // 发送残留数据
+    flushPcmBuffer() {
+        if (this.pcmDataBuffer.length > 0) {
+            this.sendPcmFrame(this.pcmDataBuffer);
+            this.pcmDataBuffer = new Int16Array(0);
+        }
+    }
+
+    // 释放采集链；播放上下文不关闭
+    _releaseCapture() {
+        if (this.audioProcessor) {
+            this.audioProcessor.disconnect();
+            this.audioProcessor = null;
+        }
+        if (this.audioSource) {
+            this.audioSource.disconnect();
+            this.audioSource = null;
+        }
+        this.audioContext = null;
+        if (this.recordingTimer) {
+            clearInterval(this.recordingTimer);
+            this.recordingTimer = null;
         }
     }
 
     // Start recording
     async start() {
         if (this.isRecording) return false;
+        let stream = null;
         try {
-            if (!this.initEncoder()) {
-                log('无法开始录音: Opus编码器初始化失败', 'error');
-                return false;
-            }
             log('请至少录制1-2秒音频以确保收集足够的数据', 'info');
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, sampleRate: 16000, channelCount: 1 } });
+            stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, sampleRate: 16000, channelCount: 1 } });
             this.audioContext = this.getAudioContext();
             if (this.audioContext.state === 'suspended') {
                 await this.audioContext.resume();
@@ -216,18 +198,15 @@ export class AudioRecorder {
             const processorResult = await this.createAudioProcessor();
             if (!processorResult) {
                 log('无法创建音频处理器', 'error');
+                stream.getTracks().forEach(track => track.stop());
+                this._releaseCapture();
                 return false;
             }
             this.audioProcessor = processorResult.node;
             this.audioProcessorType = processorResult.type;
             this.audioSource = this.audioContext.createMediaStreamSource(stream);
-            this.analyser = this.audioContext.createAnalyser();
-            this.analyser.fftSize = 2048;
-            this.audioSource.connect(this.analyser);
             this.audioSource.connect(this.audioProcessor);
             this.pcmDataBuffer = new Int16Array();
-            this.audioBuffers = [];
-            this.totalAudioSize = 0;
             this.isRecording = true;
             if (this.audioProcessorType === 'worklet' && this.audioProcessor.port) {
                 this.audioProcessor.port.postMessage({ command: 'start' });
@@ -237,12 +216,10 @@ export class AudioRecorder {
                 log(`已发送录音开始消息`, 'info');
             } else {
                 log('WebSocket未连接，无法发送开始消息', 'error');
+                this.isRecording = false;
+                stream.getTracks().forEach(track => track.stop());
+                this._releaseCapture();
                 return false;
-            }
-            // Start visualization
-            if (this.onVisualizerUpdate) {
-                const dataArray = new Uint8Array(this.analyser.frequencyBinCount);
-                this.startVisualization(dataArray);
             }
             // Immediately notify recording start, update button state
             if (this.onRecordingStart) {
@@ -261,21 +238,12 @@ export class AudioRecorder {
         } catch (error) {
             log(`直接录音启动错误: ${error.message}`, 'error');
             this.isRecording = false;
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+            }
+            this._releaseCapture();
             return false;
         }
-    }
-
-    // Start visualization
-    startVisualization(dataArray) {
-        const draw = () => {
-            this.visualizationRequest = requestAnimationFrame(() => draw());
-            if (!this.isRecording) return;
-            this.analyser.getByteFrequencyData(dataArray);
-            if (this.onVisualizerUpdate) {
-                this.onVisualizerUpdate(dataArray);
-            }
-        };
-        draw();
     }
 
     // Stop recording
@@ -283,36 +251,12 @@ export class AudioRecorder {
         if (!this.isRecording) return false;
         try {
             this.isRecording = false;
-            if (this.audioProcessor) {
-                if (this.audioProcessorType === 'worklet' && this.audioProcessor.port) {
-                    this.audioProcessor.port.postMessage({ command: 'stop' });
-                }
-                this.audioProcessor.disconnect();
-                this.audioProcessor = null;
+            if (this.audioProcessorType === 'worklet' && this.audioProcessor && this.audioProcessor.port) {
+                this.audioProcessor.port.postMessage({ command: 'stop' });
             }
-            if (this.audioSource) {
-                this.audioSource.disconnect();
-                this.audioSource = null;
-            }
-            if (this.visualizationRequest) {
-                cancelAnimationFrame(this.visualizationRequest);
-                this.visualizationRequest = null;
-            }
-            if (this.recordingTimer) {
-                clearInterval(this.recordingTimer);
-                this.recordingTimer = null;
-            }
-            // Encode and send remaining data
-            this.encodeAndSendOpus();
-            // Send end signal
-            if (this.websocket && this.websocket.readyState === WebSocket.OPEN) {
-                const emptyOpusFrame = new Uint8Array(0);
-                this.websocket.send(emptyOpusFrame);
-                log('已发送录音停止信号', 'info');
-            }
-            if (this.onRecordingStop) {
-                this.onRecordingStop();
-            }
+            this._releaseCapture();
+            // 发送残留数据（PCM 无结束信号，断句由服务端 VAD 判定）
+            this.flushPcmBuffer();
             log('已停止PCM直接录音', 'success');
             return true;
         } catch (error) {
@@ -321,10 +265,6 @@ export class AudioRecorder {
         }
     }
 
-    // Get analyser
-    getAnalyser() {
-        return this.analyser;
-    }
 }
 
 // Create singleton instance

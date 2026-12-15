@@ -210,6 +210,13 @@ public class ConfigServiceImpl implements ConfigService {
             result.put("mcp_endpoint", mcpEndpoint);
         }
 
+        // 与mcp_endpoint一同下发该智能体的禁用工具集合（原始名；null视为空集合）
+        List<String> mcpEndpointDisabledTools = agent.getMcpEndpointDisabledTools();
+        result.put("mcp_endpoint_disabled_tools",
+                mcpEndpointDisabledTools == null ? List.of() : mcpEndpointDisabledTools);
+        result.put("mcp_server_disabled_tools", agent.getMcpServerDisabledTools() == null
+                ? Map.of() : agent.getMcpServerDisabledTools());
+
         // 获取上下文源配置
         AgentContextProviderEntity contextProviderEntity = agentContextProviderService.getByAgentId(agent.getId());
         if (contextProviderEntity != null && contextProviderEntity.getContextProviders() != null

@@ -41,4 +41,15 @@ public class XiaoZhiMcpJsonRpcJson {
         return TOOLS_LIST_REQUEST;
     }
 
+    /**
+     * 带分页cursor的tools/list请求；cursor为空时与无参版本一致
+     */
+    public static String getToolsListJson(String cursor){
+        if (cursor == null || cursor.isEmpty()) {
+            return TOOLS_LIST_REQUEST;
+        }
+        return JsonUtils.toJsonString(new JsonRpcTwo("tools/list",
+                Map.of("cursor", cursor), 2));
+    }
+
 }

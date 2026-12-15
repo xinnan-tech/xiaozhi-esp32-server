@@ -1142,6 +1142,135 @@ class AgentSnapshotServiceImplTest {
     }
 
     @Test
+    void updateAgentByIdSavesDedupedDisabledTools() {
+        AgentDao agentDao = mock(AgentDao.class);
+        AgentContextProviderService contextProviderService = mock(AgentContextProviderService.class);
+        CorrectWordFileService correctWordFileService = mock(CorrectWordFileService.class);
+        AgentSnapshotService snapshotService = mock(AgentSnapshotService.class);
+        AgentServiceImpl service = new AgentServiceImpl(agentDao, null, null, null, null, null, null, null,
+                null, null, contextProviderService, null, correctWordFileService, snapshotService);
+        ReflectionTestUtils.setField(service, "baseDao", agentDao);
+
+        String agentId = "agent-id";
+        AgentEntity lockedAgent = new AgentEntity();
+        lockedAgent.setId(agentId);
+        AgentInfoVO currentAgent = new AgentInfoVO();
+        currentAgent.setId(agentId);
+        AgentUpdateDTO update = new AgentUpdateDTO();
+        update.setMcpEndpointDisabledTools(List.of("emergency_call", "emergency_call", "get_health_data"));
+        update.setMcpServerDisabledTools(Map.of("huiyu", List.of("call", "call"), "Other", List.of("Call")));
+
+        when(agentDao.selectByIdForUpdate(agentId)).thenReturn(lockedAgent);
+        when(agentDao.selectAgentInfoById(agentId)).thenReturn(currentAgent);
+        when(snapshotService.getCurrentVersionNo(agentId)).thenReturn(0);
+        when(contextProviderService.getByAgentId(agentId)).thenReturn(null);
+        when(correctWordFileService.getAgentCorrectWordFileIds(agentId)).thenReturn(List.of());
+        when(agentDao.updateById(any(AgentEntity.class))).thenReturn(1);
+
+        service.updateAgentById(agentId, update);
+
+        ArgumentCaptor<AgentEntity> captor = ArgumentCaptor.forClass(AgentEntity.class);
+        verify(agentDao).updateById(captor.capture());
+        assertEquals(List.of("emergency_call", "get_health_data"), captor.getValue().getMcpEndpointDisabledTools());
+        assertEquals(Map.of("huiyu", List.of("call"), "Other", List.of("Call")), captor.getValue().getMcpServerDisabledTools());
+    }
+
+    @Test
+    void updateAgentByIdKeepsDisabledToolsWhenFieldAbsent() {
+        AgentDao agentDao = mock(AgentDao.class);
+        AgentContextProviderService contextProviderService = mock(AgentContextProviderService.class);
+        CorrectWordFileService correctWordFileService = mock(CorrectWordFileService.class);
+        AgentSnapshotService snapshotService = mock(AgentSnapshotService.class);
+        AgentServiceImpl service = new AgentServiceImpl(agentDao, null, null, null, null, null, null, null,
+                null, null, contextProviderService, null, correctWordFileService, snapshotService);
+        ReflectionTestUtils.setField(service, "baseDao", agentDao);
+
+        String agentId = "agent-id";
+        AgentEntity lockedAgent = new AgentEntity();
+        lockedAgent.setId(agentId);
+        AgentInfoVO currentAgent = new AgentInfoVO();
+        currentAgent.setId(agentId);
+        currentAgent.setMcpEndpointDisabledTools(List.of("emergency_call"));
+        AgentUpdateDTO update = new AgentUpdateDTO();
+        update.setAgentName("new-name");
+
+        when(agentDao.selectByIdForUpdate(agentId)).thenReturn(lockedAgent);
+        when(agentDao.selectAgentInfoById(agentId)).thenReturn(currentAgent);
+        when(snapshotService.getCurrentVersionNo(agentId)).thenReturn(0);
+        when(contextProviderService.getByAgentId(agentId)).thenReturn(null);
+        when(correctWordFileService.getAgentCorrectWordFileIds(agentId)).thenReturn(List.of());
+        when(agentDao.updateById(any(AgentEntity.class))).thenReturn(1);
+
+        service.updateAgentById(agentId, update);
+
+        verify(agentDao).updateById(argThat((AgentEntity agent) -> "new-name".equals(agent.getAgentName())
+                && List.of("emergency_call").equals(agent.getMcpEndpointDisabledTools())));
+    }
+
+    @Test
+    void updateAgentByIdClearsDisabledToolsOnEmptyList() {
+        AgentDao agentDao = mock(AgentDao.class);
+        AgentContextProviderService contextProviderService = mock(AgentContextProviderService.class);
+        CorrectWordFileService correctWordFileService = mock(CorrectWordFileService.class);
+        AgentSnapshotService snapshotService = mock(AgentSnapshotService.class);
+        AgentServiceImpl service = new AgentServiceImpl(agentDao, null, null, null, null, null, null, null,
+                null, null, contextProviderService, null, correctWordFileService, snapshotService);
+        ReflectionTestUtils.setField(service, "baseDao", agentDao);
+
+        String agentId = "agent-id";
+        AgentEntity lockedAgent = new AgentEntity();
+        lockedAgent.setId(agentId);
+        AgentInfoVO currentAgent = new AgentInfoVO();
+        currentAgent.setId(agentId);
+        currentAgent.setMcpEndpointDisabledTools(List.of("emergency_call"));
+        AgentUpdateDTO update = new AgentUpdateDTO();
+        update.setMcpEndpointDisabledTools(List.of());
+
+        when(agentDao.selectByIdForUpdate(agentId)).thenReturn(lockedAgent);
+        when(agentDao.selectAgentInfoById(agentId)).thenReturn(currentAgent);
+        when(snapshotService.getCurrentVersionNo(agentId)).thenReturn(0);
+        when(contextProviderService.getByAgentId(agentId)).thenReturn(null);
+        when(correctWordFileService.getAgentCorrectWordFileIds(agentId)).thenReturn(List.of());
+        when(agentDao.updateById(any(AgentEntity.class))).thenReturn(1);
+
+        service.updateAgentById(agentId, update);
+
+        ArgumentCaptor<AgentEntity> captor = ArgumentCaptor.forClass(AgentEntity.class);
+        verify(agentDao).updateById(captor.capture());
+        // 清除必须以非null空列表落库：MyBatis-Plus 默认 NOT_NULL 更新策略下
+        // null 字段不进 SET 子句，DB 里的旧禁用集合会原样保留
+        assertEquals(List.of(), captor.getValue().getMcpEndpointDisabledTools());
+    }
+
+    @Test
+    void updateAgentByIdRejectsBlankToolName() {
+        AgentDao agentDao = mock(AgentDao.class);
+        AgentContextProviderService contextProviderService = mock(AgentContextProviderService.class);
+        CorrectWordFileService correctWordFileService = mock(CorrectWordFileService.class);
+        AgentSnapshotService snapshotService = mock(AgentSnapshotService.class);
+        AgentServiceImpl service = new AgentServiceImpl(agentDao, null, null, null, null, null, null, null,
+                null, null, contextProviderService, null, correctWordFileService, snapshotService);
+        ReflectionTestUtils.setField(service, "baseDao", agentDao);
+
+        String agentId = "agent-id";
+        AgentEntity lockedAgent = new AgentEntity();
+        lockedAgent.setId(agentId);
+        AgentInfoVO currentAgent = new AgentInfoVO();
+        currentAgent.setId(agentId);
+        AgentUpdateDTO update = new AgentUpdateDTO();
+        update.setMcpEndpointDisabledTools(List.of("  "));
+
+        when(agentDao.selectByIdForUpdate(agentId)).thenReturn(lockedAgent);
+        when(agentDao.selectAgentInfoById(agentId)).thenReturn(currentAgent);
+        when(snapshotService.getCurrentVersionNo(agentId)).thenReturn(0);
+        when(contextProviderService.getByAgentId(agentId)).thenReturn(null);
+        when(correctWordFileService.getAgentCorrectWordFileIds(agentId)).thenReturn(List.of());
+
+        assertThrows(RenException.class, () -> service.updateAgentById(agentId, update));
+        verify(agentDao, never()).updateById(any(AgentEntity.class));
+    }
+
+    @Test
     void createAgentPersistsDisplayDefaultsBeforeInitialSnapshot() {
         AgentDao agentDao = mock(AgentDao.class);
         TimbreService timbreService = mock(TimbreService.class);
@@ -1311,6 +1440,161 @@ class AgentSnapshotServiceImplTest {
         order.verify(agentDao).updateSnapshotFields(lockedAgent);
         order.verify(snapshotDao).insertWithNextVersion(restored);
         verify(snapshotDao).deleteOlderThanKeepLimit(agentId, 100);
+    }
+
+    @Test
+    void snapshotIncludesMcpEndpointDisabledTools() {
+        AgentSnapshotDao snapshotDao = mock(AgentSnapshotDao.class);
+        AgentDao agentDao = mock(AgentDao.class);
+        AgentTagDao tagDao = mock(AgentTagDao.class);
+        AgentContextProviderService contextProviderService = mock(AgentContextProviderService.class);
+        CorrectWordFileService correctWordFileService = mock(CorrectWordFileService.class);
+        AgentSnapshotServiceImpl service = new AgentSnapshotServiceImpl(snapshotDao, agentDao, tagDao, null, null,
+                contextProviderService, null, null, null, correctWordFileService);
+
+        AgentEntity lockedAgent = new AgentEntity();
+        lockedAgent.setId("agent-id");
+        AgentInfoVO agentInfo = new AgentInfoVO();
+        agentInfo.setId("agent-id");
+        agentInfo.setUserId(7L);
+        agentInfo.setAgentName("agent");
+        agentInfo.setMcpEndpointDisabledTools(List.of("emergency_call"));
+        when(agentDao.selectByIdForUpdate("agent-id")).thenReturn(lockedAgent);
+        when(agentDao.selectAgentInfoById("agent-id")).thenReturn(agentInfo);
+        when(snapshotDao.selectLatestSnapshot("agent-id")).thenReturn(null);
+        when(snapshotDao.insertWithNextVersion(any())).thenReturn(1);
+        when(correctWordFileService.getAgentCorrectWordFileIds("agent-id")).thenReturn(List.of());
+        when(contextProviderService.getByAgentId("agent-id")).thenReturn(null);
+        when(tagDao.selectByAgentId("agent-id")).thenReturn(List.of());
+
+        service.createSnapshot("agent-id", "config");
+
+        ArgumentCaptor<AgentSnapshotEntity> captor = ArgumentCaptor.forClass(AgentSnapshotEntity.class);
+        verify(snapshotDao).insertWithNextVersion(captor.capture());
+        assertEquals(List.of("emergency_call"),
+                JsonUtils.parseObject(captor.getValue().getSnapshotData(), AgentSnapshotDataDTO.class)
+                        .getMcpEndpointDisabledTools());
+    }
+
+    @Test
+    void snapshotWritesEmptyListWhenNoToolsDisabled() {
+        AgentSnapshotDao snapshotDao = mock(AgentSnapshotDao.class);
+        AgentDao agentDao = mock(AgentDao.class);
+        AgentTagDao tagDao = mock(AgentTagDao.class);
+        AgentContextProviderService contextProviderService = mock(AgentContextProviderService.class);
+        CorrectWordFileService correctWordFileService = mock(CorrectWordFileService.class);
+        AgentSnapshotServiceImpl service = new AgentSnapshotServiceImpl(snapshotDao, agentDao, tagDao, null, null,
+                contextProviderService, null, null, null, correctWordFileService);
+
+        AgentEntity lockedAgent = new AgentEntity();
+        lockedAgent.setId("agent-id");
+        AgentInfoVO agentInfo = new AgentInfoVO();
+        agentInfo.setId("agent-id");
+        agentInfo.setUserId(7L);
+        agentInfo.setAgentName("agent");
+        when(agentDao.selectByIdForUpdate("agent-id")).thenReturn(lockedAgent);
+        when(agentDao.selectAgentInfoById("agent-id")).thenReturn(agentInfo);
+        when(snapshotDao.selectLatestSnapshot("agent-id")).thenReturn(null);
+        when(snapshotDao.insertWithNextVersion(any())).thenReturn(1);
+        when(correctWordFileService.getAgentCorrectWordFileIds("agent-id")).thenReturn(List.of());
+        when(contextProviderService.getByAgentId("agent-id")).thenReturn(null);
+        when(tagDao.selectByAgentId("agent-id")).thenReturn(List.of());
+
+        service.createSnapshot("agent-id", "config");
+
+        ArgumentCaptor<AgentSnapshotEntity> captor = ArgumentCaptor.forClass(AgentSnapshotEntity.class);
+        verify(snapshotDao).insertWithNextVersion(captor.capture());
+        assertEquals(List.of(),
+                JsonUtils.parseObject(captor.getValue().getSnapshotData(), AgentSnapshotDataDTO.class)
+                        .getMcpEndpointDisabledTools());
+    }
+
+    @Test
+    void restoreKeepsCurrentDisabledToolsWhenSnapshotFieldMissing() {
+        AgentSnapshotDao snapshotDao = mock(AgentSnapshotDao.class);
+        AgentDao agentDao = mock(AgentDao.class);
+        AgentTagDao tagDao = mock(AgentTagDao.class);
+        AgentPluginMappingService pluginMappingService = mock(AgentPluginMappingService.class);
+        AgentContextProviderService contextProviderService = mock(AgentContextProviderService.class);
+        AgentTagService tagService = mock(AgentTagService.class);
+        CorrectWordFileService correctWordFileService = mock(CorrectWordFileService.class);
+        AgentSnapshotServiceImpl service = new AgentSnapshotServiceImpl(snapshotDao, agentDao, tagDao, null,
+                pluginMappingService, contextProviderService, tagService, null, null, correctWordFileService);
+        ReflectionTestUtils.setField(service, "baseDao", snapshotDao);
+
+        String agentId = "agent-id";
+        String targetId = "target-id";
+        AgentEntity lockedAgent = new AgentEntity();
+        lockedAgent.setId(agentId);
+        lockedAgent.setMcpEndpointDisabledTools(List.of("emergency_call"));
+        AgentInfoVO currentInfo = snapshotAgentInfo(agentId, 7L, "current-name", "current-summary");
+        currentInfo.setMcpEndpointDisabledTools(List.of("emergency_call"));
+        AgentInfoVO restoredInfo = snapshotAgentInfo(agentId, 7L, "target-name", "target-summary");
+        restoredInfo.setMcpEndpointDisabledTools(List.of("emergency_call"));
+        AgentSnapshotDataDTO currentData = snapshotData("current-name", "current-summary");
+        currentData.setMcpEndpointDisabledTools(List.of("emergency_call"));
+        // 旧格式快照：未包含该字段（显式置 null，模拟解析缺键的旧 JSON）
+        AgentSnapshotDataDTO targetData = snapshotData("target-name", "target-summary");
+        targetData.setMcpEndpointDisabledTools(null);
+        AgentSnapshotEntity target = snapshotEntity(targetId, agentId, 2, targetData);
+
+        when(agentDao.selectByIdForUpdate(agentId)).thenReturn(lockedAgent);
+        when(snapshotDao.selectById(targetId)).thenReturn(target);
+        when(agentDao.selectAgentInfoById(agentId)).thenReturn(currentInfo, restoredInfo);
+        when(snapshotDao.selectLatestSnapshot(agentId)).thenReturn(snapshotEntity("latest-id", agentId, 5, currentData));
+        when(contextProviderService.getByAgentId(agentId)).thenReturn(null);
+        when(correctWordFileService.getAgentCorrectWordFileIds(agentId)).thenReturn(List.of());
+        when(tagDao.selectByAgentId(agentId)).thenReturn(List.of());
+        when(agentDao.updateSnapshotFields(any())).thenReturn(1);
+        when(snapshotDao.insertWithNextVersion(any())).thenReturn(1);
+
+        service.restoreSnapshot(agentId, targetId, currentStateToken(service, currentData));
+
+        verify(agentDao).updateSnapshotFields(argThat((AgentEntity agent) -> "target-name".equals(agent.getAgentName())
+                && List.of("emergency_call").equals(agent.getMcpEndpointDisabledTools())));
+    }
+
+    @Test
+    void restoreAppliesSnapshotDisabledToolsIncludingClear() {
+        AgentSnapshotDao snapshotDao = mock(AgentSnapshotDao.class);
+        AgentDao agentDao = mock(AgentDao.class);
+        AgentTagDao tagDao = mock(AgentTagDao.class);
+        AgentPluginMappingService pluginMappingService = mock(AgentPluginMappingService.class);
+        AgentContextProviderService contextProviderService = mock(AgentContextProviderService.class);
+        AgentTagService tagService = mock(AgentTagService.class);
+        CorrectWordFileService correctWordFileService = mock(CorrectWordFileService.class);
+        AgentSnapshotServiceImpl service = new AgentSnapshotServiceImpl(snapshotDao, agentDao, tagDao, null,
+                pluginMappingService, contextProviderService, tagService, null, null, correctWordFileService);
+        ReflectionTestUtils.setField(service, "baseDao", snapshotDao);
+
+        String agentId = "agent-id";
+        String targetId = "target-id";
+        AgentEntity lockedAgent = new AgentEntity();
+        lockedAgent.setId(agentId);
+        lockedAgent.setMcpEndpointDisabledTools(List.of("emergency_call"));
+        AgentInfoVO currentInfo = snapshotAgentInfo(agentId, 7L, "current-name", "current-summary");
+        currentInfo.setMcpEndpointDisabledTools(List.of("emergency_call"));
+        AgentSnapshotDataDTO currentData = snapshotData("current-name", "current-summary");
+        currentData.setMcpEndpointDisabledTools(List.of("emergency_call"));
+        // 快照值为空列表 → 恢复后清除（null）
+        AgentSnapshotDataDTO targetData = snapshotData("target-name", "target-summary");
+        targetData.setMcpEndpointDisabledTools(List.of());
+        AgentSnapshotEntity target = snapshotEntity(targetId, agentId, 2, targetData);
+
+        when(agentDao.selectByIdForUpdate(agentId)).thenReturn(lockedAgent);
+        when(snapshotDao.selectById(targetId)).thenReturn(target);
+        when(agentDao.selectAgentInfoById(agentId)).thenReturn(currentInfo, currentInfo);
+        when(snapshotDao.selectLatestSnapshot(agentId)).thenReturn(snapshotEntity("latest-id", agentId, 5, currentData));
+        when(contextProviderService.getByAgentId(agentId)).thenReturn(null);
+        when(correctWordFileService.getAgentCorrectWordFileIds(agentId)).thenReturn(List.of());
+        when(tagDao.selectByAgentId(agentId)).thenReturn(List.of());
+        when(agentDao.updateSnapshotFields(any())).thenReturn(1);
+        when(snapshotDao.insertWithNextVersion(any())).thenReturn(1);
+
+        service.restoreSnapshot(agentId, targetId, currentStateToken(service, currentData));
+
+        verify(agentDao).updateSnapshotFields(argThat((AgentEntity agent) -> "target-name".equals(agent.getAgentName())
+                && agent.getMcpEndpointDisabledTools() == null));
     }
 
     @Test
@@ -1854,6 +2138,8 @@ class AgentSnapshotServiceImplTest {
         data.setAgentName(agentName);
         data.setSummaryMemory(summaryMemory);
         data.setChatHistoryConf(0);
+        // 与 buildSnapshotData 的“恒写非null”保持一致，否则状态 token 对不上
+        data.setMcpEndpointDisabledTools(List.of());
         return data;
     }
 

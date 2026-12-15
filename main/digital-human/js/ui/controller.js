@@ -1,10 +1,10 @@
 // UI controller module
-import { loadConfig, saveConfig } from '../config/manager.js?v=0205';
-import { getAudioPlayer } from '../core/audio/player.js?v=0205';
-import { getAudioRecorder } from '../core/audio/recorder.js?v=0205';
-import { requestWakewordBridge, stopWakewordBridgeListener, startWakewordBridgeListener, getWakewordBridgeUrl, onNextBridgeConnected } from '../core/network/wakeword-bridge.js?v=0205';
-import { getWebSocketHandler } from '../core/network/websocket.js?v=0205';
-import { log } from '../utils/logger.js?v=0205';
+import { loadConfig, saveConfig } from '../config/manager.js?v=0207';
+import { getAudioPlayer } from '../core/audio/player.js?v=0207';
+import { getAudioRecorder } from '../core/audio/recorder.js?v=0207';
+import { requestWakewordBridge, stopWakewordBridgeListener, startWakewordBridgeListener, getWakewordBridgeUrl, onNextBridgeConnected } from '../core/network/wakeword-bridge.js?v=0207';
+import { getWebSocketHandler } from '../core/network/websocket.js?v=0207';
+import { log } from '../utils/logger.js?v=0207';
 
 // UI controller class
 class UIController {
@@ -218,13 +218,14 @@ class UIController {
                         recordBtn.classList.remove('recording');
                         recordBtn.querySelector('.btn-text').textContent = '录音';
                     } else {
-                        // Update button state to recording
+                        // Update button state to connecting
                         recordBtn.classList.add('recording');
-                        recordBtn.querySelector('.btn-text').textContent = '录音中';
+                        recordBtn.querySelector('.btn-text').textContent = '连接中';
 
-                        // Start recording, update button state after delay
-                        setTimeout(() => {
-                            audioRecorder.start();
+                        // Start recording, update button state after result
+                        setTimeout(async () => {
+                            const ok = await audioRecorder.start();
+                            recordBtn.querySelector('.btn-text').textContent = ok ? '录音中' : '录音';
                         }, 100);
                     }
                 }, 300);
@@ -751,7 +752,7 @@ class UIController {
 
             if (isConnected) {
                 // Check microphone availability (check again after connection)
-                const { checkMicrophoneAvailability } = await import('../core/audio/recorder.js?v=0205');
+                const { checkMicrophoneAvailability } = await import('../core/audio/recorder.js?v=0207');
                 const micAvailable = await checkMicrophoneAvailability();
 
                 if (!micAvailable) {

@@ -63,6 +63,16 @@ public final class IntegrationTestEnvironment {
         return !trimmed.isEmpty() && !"false".equalsIgnoreCase(trimmed);
     }
 
+    /**
+     * 取当前配置里的数据源地址。
+     * 需要在不改配置文件的前提下换一个连接时区时，测试用它拿到原地址再拼参数。
+     */
+    public static String resolveDatasourceUrl() {
+        PropertySourcesPropertyResolver resolver = resolver();
+        return firstNonBlank(resolver.getProperty("spring.datasource.druid.url", ""),
+                resolver.getProperty("spring.datasource.url", ""));
+    }
+
     /** 依赖都齐返回 null，不齐返回缺什么 */
     static synchronized String probe() {
         if (available != null) {
@@ -71,8 +81,7 @@ public final class IntegrationTestEnvironment {
         PropertySourcesPropertyResolver resolver = resolver();
         StringBuilder issues = new StringBuilder();
 
-        String url = firstNonBlank(resolver.getProperty("spring.datasource.druid.url", ""),
-                resolver.getProperty("spring.datasource.url", ""));
+        String url = resolveDatasourceUrl();
         String username = firstNonBlank(resolver.getProperty("spring.datasource.druid.username", ""),
                 resolver.getProperty("spring.datasource.username", ""));
         String password = firstNonBlank(resolver.getProperty("spring.datasource.druid.password", ""),

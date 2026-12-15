@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import { getChatSessions } from '@/api/chat-history/chat-history'
 import { t } from '@/i18n'
 import { deepClone } from '@/utils'
+import { parseDateTime } from '@/utils/deviceTime.mjs'
 
 defineOptions({
   name: 'ChatHistory',
@@ -116,19 +117,13 @@ async function loadMore() {
 }
 
 // 格式化时间
-function formatTime(timeStr: string) {
-  if (!timeStr)
+function formatTime(timestamp: number | string, legacyText?: string) {
+  const date = parseDateTime(timestamp, legacyText)
+  if (!date) {
     return t('chatHistory.unknownTime')
-
-  // 处理时间字符串，确保格式正确
-  const date = new Date(timeStr.replace(' ', 'T')) // 转换为ISO格式
-  const now = new Date()
-
-  // 检查日期是否有效
-  if (Number.isNaN(date.getTime())) {
-    return timeStr // 如果解析失败，直接返回原字符串
   }
 
+  const now = new Date()
   const diff = now.getTime() - date.getTime()
 
   // 小于1分钟
@@ -215,7 +210,7 @@ defineExpose({
                   {{ session.title || `${t('chatHistory.conversationRecord')} ${session.sessionId.substring(0, 8)}...` }}
                 </text>
                 <text class="session-time">
-                  {{ formatTime(session.createdAt) }}
+                  {{ formatTime(session.createdAtTimestamp, session.createdAt) }}
                 </text>
               </view>
               <view class="session-meta">

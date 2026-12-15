@@ -12,6 +12,7 @@ from typing import Optional, List, Dict, Any
 
 import httpx2
 from mcp import ClientSession, StdioServerParameters, Implementation
+from mcp.types import PaginatedRequestParams
 from mcp.client.session import SamplingFnT, ElicitationFnT, ListRootsFnT, LoggingFnT, MessageHandlerFnT
 from mcp.client.stdio import stdio_client
 from mcp.client.sse import sse_client
@@ -22,6 +23,12 @@ from config.logger import setup_logging
 from core.utils.util import sanitize_tool_name
 
 TAG = __name__
+
+# 与 mcp SDK 的 _RELIST_PAGE_CAP 对齐；重复游标挡不住每次都返回新游标的服务器
+MAX_TOOL_LIST_PAGES = 100
+
+# 翻页时间预算（秒），留在 _init_server 的 10 秒超时之内
+TOOL_LIST_TIME_BUDGET = 8.0
 
 
 class ServerMCPClient:
@@ -37,6 +44,7 @@ class ServerMCPClient:
         self.config = config
 
         self._worker_task: Optional[asyncio.Task] = None
+        self._init_error: Optional[Exception] = None
         self._ready_evt = asyncio.Event()
         self._shutdown_evt = asyncio.Event()
 
@@ -44,6 +52,7 @@ class ServerMCPClient:
         self.tools: List = []  # 原始工具对象
         self.tools_dict: Dict[str, Any] = {}
         self.name_mapping: Dict[str, str] = {}
+        self.discovery_complete = False
 
     async def initialize(self, read_timeout_seconds: timedelta | None = None,
              sampling_callback: SamplingFnT | None = None,
@@ -56,6 +65,7 @@ class ServerMCPClient:
         if self._worker_task:
             return
 
+        self._init_error = None
         self._worker_task = asyncio.create_task(
             self._worker(read_timeout_seconds=read_timeout_seconds,
                         sampling_callback=sampling_callback,
@@ -66,6 +76,10 @@ class ServerMCPClient:
                         client_info=client_info), name="ServerMCPClientWorker"
         )
         await self._ready_evt.wait()
+
+        # 不能用 _worker_task.done() 判断：抛错后关传输层还要 await，那时任务尚未结束
+        if self._init_error is not None:
+            raise self._init_error
 
         self.logger.bind(tag=TAG).info(
             f"服务端MCP客户端已连接，可用工具: {[name for name in self.name_mapping.values()]}"
@@ -132,9 +146,9 @@ class ServerMCPClient:
         if not self.session:
             raise RuntimeError("服务端MCP客户端未初始化")
 
-        real_name = self.name_mapping.get(name, name)
+        # 管理器已经将模型可见名解析为本服务的原始名。
         loop = self._worker_task.get_loop()
-        coro = self.session.call_tool(real_name, arguments=arguments, read_timeout_seconds=read_timeout_seconds, progress_callback=progress_callback, meta=meta)
+        coro = self.session.call_tool(name, arguments=arguments, read_timeout_seconds=read_timeout_seconds, progress_callback=progress_callback, meta=meta)
 
         if loop is asyncio.get_running_loop():
             return await coro
@@ -252,8 +266,41 @@ class ServerMCPClient:
                 )
                 await self.session.initialize()
 
-                # 获取工具
-                self.tools = (await self.session.list_tools()).tools
+                # 按 nextCursor 翻完全部分页后统一注册
+                self.tools = []
+                self.discovery_complete = False
+                cursor = None
+                seen_cursors = set()
+                loop = asyncio.get_running_loop()
+                deadline = loop.time() + TOOL_LIST_TIME_BUDGET
+                for _ in range(MAX_TOOL_LIST_PAGES):
+                    params = (PaginatedRequestParams(cursor=cursor)
+                              if cursor else None)
+                    page = await self.session.list_tools(params=params)
+                    self.tools.extend(page.tools)
+                    cursor = page.next_cursor
+                    # 空游标（None 或 ""）都表示没有下一页
+                    if not cursor:
+                        self.discovery_complete = True
+                        break
+                    if cursor in seen_cursors:
+                        # 游标回环说明服务器分页有问题，截断但保留已取到的页
+                        self.logger.bind(tag=TAG).warning(
+                            f"MCP工具列表返回重复游标，按已获取的 {len(self.tools)} 个工具注册"
+                        )
+                        break
+                    seen_cursors.add(cursor)
+                    if loop.time() >= deadline:
+                        self.logger.bind(tag=TAG).warning(
+                            f"MCP工具列表翻页超过 {TOOL_LIST_TIME_BUDGET:g} 秒，"
+                            f"按已获取的 {len(self.tools)} 个工具注册"
+                        )
+                        break
+                else:
+                    self.logger.bind(tag=TAG).warning(
+                        f"MCP工具列表超过 {MAX_TOOL_LIST_PAGES} 页，已截断，"
+                        f"共获取 {len(self.tools)} 个工具"
+                    )
                 for t in self.tools:
                     sanitized = sanitize_tool_name(t.name)
                     self.tools_dict[sanitized] = t
@@ -266,5 +313,7 @@ class ServerMCPClient:
 
             except Exception as e:
                 self.logger.bind(tag=TAG).error(f"服务端MCP客户端工作协程错误: {e}")
+                # 先记失败再唤醒，initialize() 靠该字段判断成败
+                self._init_error = e
                 self._ready_evt.set()
                 raise

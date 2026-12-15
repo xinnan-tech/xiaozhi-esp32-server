@@ -52,6 +52,21 @@ public enum AgentSnapshotField {
             (agent, data) -> agent.setLangCode(data.getLangCode())),
     LANGUAGE("language", AgentSnapshotDataDTO::getLanguage, AgentUpdateDTO::getLanguage,
             (agent, data) -> agent.setLanguage(data.getLanguage())),
+    // 旧格式快照缺少该字段（null）时保留现值，不因恢复解除禁用；空列表表示清除全部禁用
+    MCP_ENDPOINT_DISABLED_TOOLS("mcpEndpointDisabledTools", AgentSnapshotDataDTO::getMcpEndpointDisabledTools,
+            AgentUpdateDTO::getMcpEndpointDisabledTools,
+            (agent, data) -> {
+                if (data.getMcpEndpointDisabledTools() != null) {
+                    List<String> tools = data.getMcpEndpointDisabledTools();
+                    agent.setMcpEndpointDisabledTools(tools.isEmpty() ? null : tools);
+                }
+            }),
+    MCP_SERVER_DISABLED_TOOLS("mcpServerDisabledTools", AgentSnapshotDataDTO::getMcpServerDisabledTools,
+            AgentUpdateDTO::getMcpServerDisabledTools, (agent, data) -> {
+                if (data.getMcpServerDisabledTools() != null) {
+                    agent.setMcpServerDisabledTools(data.getMcpServerDisabledTools());
+                }
+            }),
     SORT("sort", AgentSnapshotDataDTO::getSort, AgentUpdateDTO::getSort,
             (agent, data) -> agent.setSort(data.getSort())),
     FUNCTIONS("functions", AgentSnapshotDataDTO::getFunctions, AgentUpdateDTO::getFunctions, null),
