@@ -1194,7 +1194,7 @@ class ConnectionHandler:
         # 更新系统prompt至上下文
         self.dialogue.update_system_message(self.prompt)
 
-    def chat(self, query, depth=0, speaker=None):
+    def chat(self, query, depth=0, speaker=None, timing=None):
         # speaker: 本轮声纹身份快照，随工具调用下传
         # 保存当前任务的sentence_id到局部变量，避免被新任务覆盖
         current_sentence_id = None
@@ -1206,6 +1206,9 @@ class ConnectionHandler:
         if depth == 0:
             current_sentence_id = str(uuid.uuid4().hex)
             self.sentence_id = current_sentence_id  # 更新共享属性
+            self._voice_timing = (current_sentence_id, timing) if timing else None
+            if timing:
+                timing.mark("chat_start")
             self.dialogue.put(Message(role="user", content=query))
             self.tts.tts_text_queue.put(
                 TTSMessageDTO(
@@ -1281,6 +1284,8 @@ class ConnectionHandler:
                 self.system_introduced_speakers.add(cs)
                 speaker_for_system = cs
 
+            if timing:
+                timing.mark("llm_start")
             if self.intent_type == "function_call" and functions is not None:
                 # 使用支持functions的streaming接口
                 llm_responses = self.llm.response_with_functions(
@@ -1324,6 +1329,8 @@ class ConnectionHandler:
                         tool_call_flag = True
 
                     if tools_call is not None and len(tools_call) > 0:
+                        if timing:
+                            timing.mark("tool_delta")
                         tool_call_flag = True
                         self._merge_tool_calls(tool_calls_list, tools_call)
 
@@ -1342,6 +1349,8 @@ class ConnectionHandler:
                                     new_part = self._clean_response_garbage(new_part)
                                     if new_part:
                                         tc["_da_sent"] = safe_end
+                                        if timing and new_part.strip():
+                                            timing.mark("first_text")
                                         self.tts.tts_text_queue.put(
                                             TTSMessageDTO(
                                                 sentence_id=current_sentence_id,
@@ -1355,6 +1364,8 @@ class ConnectionHandler:
 
                 # 在llm回复中获取情绪表情，一轮对话只在开头获取一次
                 if emotion_flag and content is not None and content.strip():
+                    if timing and not tool_call_flag:
+                        timing.mark("first_text")
                     if (self.features or {}).get("emoji", True):
                         asyncio.run_coroutine_threadsafe(
                             textUtils.get_emotion(self, content),
@@ -1375,6 +1386,8 @@ class ConnectionHandler:
                         )
         except Exception as e:
             self.logger.bind(tag=TAG).error(f"LLM stream processing error: {e}")
+            if timing:
+                timing.mark("llm_stream_error")
             self.tts.tts_text_queue.put(
                 TTSMessageDTO(
                     sentence_id=current_sentence_id,

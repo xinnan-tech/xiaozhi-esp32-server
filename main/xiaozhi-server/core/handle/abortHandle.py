@@ -6,7 +6,9 @@ if TYPE_CHECKING:
 TAG = __name__
 
 
-async def handleAbortMessage(conn: "ConnectionHandler"):
+async def handleAbortMessage(conn: "ConnectionHandler", source="device"):
+    from core.utils.voice_timing import mark_sentence
+    mark_sentence(conn, getattr(conn, "sentence_id", None), "abort_" + source, final=True)
     conn.logger.bind(tag=TAG).info("Abort message received")
     # 设置成打断状态，会自动打断llm、tts任务
     conn.close_after_chat = False

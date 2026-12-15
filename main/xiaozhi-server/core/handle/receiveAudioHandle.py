@@ -27,7 +27,7 @@ async def handleAudioMessage(conn: "ConnectionHandler", pcm_frame):
     # 服务端AEC功能需要实时触发打断
     if conn.client_aec and have_voice:
         if conn.client_is_speaking and conn.client_listen_mode != "manual":
-            await handleAbortMessage(conn)
+            await handleAbortMessage(conn, "vad")
     # 设备长时间空闲检测，用于say goodbye
     await no_voice_close_connect(conn, have_voice)
     # 接收音频
@@ -40,7 +40,7 @@ async def resume_vad_detection(conn: "ConnectionHandler"):
     conn.just_woken_up = False
 
 
-async def startToChat(conn: "ConnectionHandler", text, speaker=None):
+async def startToChat(conn: "ConnectionHandler", text, speaker=None, timing=None):
     """speaker: 本轮声纹身份快照，随调用链传递。"""
     # 检查输入是否是JSON格式（包含说话人信息）
     speaker_name = None
@@ -87,12 +87,14 @@ async def startToChat(conn: "ConnectionHandler", text, speaker=None):
 
     # manual 模式下不打断正在播放的内容
     if conn.client_is_speaking and conn.client_listen_mode != "manual":
-        await handleAbortMessage(conn)
+        await handleAbortMessage(conn, "new_request")
 
     # 首先进行意图分析，使用实际文本内容
     intent_handled = await handle_user_intent(conn, actual_text, speaker=speaker)
 
     if intent_handled:
+        if timing:
+            timing.mark("intent_handled", final=True)
         # 如果意图已被处理，不再进行聊天
         return
 
@@ -102,7 +104,11 @@ async def startToChat(conn: "ConnectionHandler", text, speaker=None):
     # 准备开始新会话
     conn.client_abort = False
 
-    conn.executor.submit(conn.chat, actual_text, depth=0, speaker=speaker)
+    if timing:
+        timing.mark("chat_submit")
+        conn.executor.submit(conn.chat, actual_text, depth=0, speaker=speaker, timing=timing)
+    else:
+        conn.executor.submit(conn.chat, actual_text, depth=0, speaker=speaker)
 
 
 async def no_voice_close_connect(conn: "ConnectionHandler", have_voice):
