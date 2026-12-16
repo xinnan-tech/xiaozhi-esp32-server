@@ -2,6 +2,7 @@
 import asyncio
 import queue
 import threading
+from contextlib import suppress
 from types import SimpleNamespace
 from unittest.mock import Mock, AsyncMock
 
@@ -30,14 +31,15 @@ def test_huoshan_encoding_callback_keeps_original_turn(resource_type, switch_tur
         header=SimpleNamespace(message_type=huoshan.AUDIO_ONLY_RESPONSE), payload=b"pcm",
     )
 
-    def encode(data, callback):
+    def encode(data, is_end=False, callback=None):
         if switch_turn:
             conn.sentence_id = "B"
             provider.current_sentence_id = "B"
         callback(b"opus")
         conn.stop_event.set()
 
-    provider.wav_to_opus_data_audio_raw_stream = encode
+    provider.opus_encoder = SimpleNamespace(encode_pcm_to_opus_stream=encode)
+    provider.ensure_encoder = lambda: provider.opus_encoder
     asyncio.run(provider._start_monitor_tts_response())
     items = list(provider.tts_audio_queue.queue)
     audio = [item for item in items if item[0] == SentenceType.MIDDLE]
@@ -46,31 +48,65 @@ def test_huoshan_encoding_callback_keeps_original_turn(resource_type, switch_tur
     assert provider._sentence_text_map["B"] == "new subtitle"
 
 
-def test_huoshan_waits_for_receiver_before_resetting_encoder():
+def test_huoshan_start_session_cancels_monitor_before_reset():
+    """start_session 必须先停旧监听任务、再复位流状态，顺序不能反。"""
     provider = huoshan.TTSProvider.__new__(huoshan.TTSProvider)
     provider.conn = SimpleNamespace(sentence_id="B", client_abort=False)
     provider.current_sentence_id = "A"
     provider._sentence_text_map = {"A": "old", "B": "new"}
-    provider.enable_ws_reuse = True
+    provider.enable_ws_reuse = False
     provider.activate_session = False
     provider._monitor_task = None
     order = []
 
-    async def cancel(**kwargs):
-        order.append("receiver stopped")
+    async def cancel(keep_connection=False):
+        order.append("cancel")
 
     provider._cancel_monitor_task = cancel
-    provider.reset_stream_state = lambda: order.append("stream reset")
-    provider.opus_encoder = SimpleNamespace(reset_state=lambda: order.append("encoder reset"))
+    provider.reset_stream_state = lambda: order.append("reset")
     provider._ensure_connection = AsyncMock()
     provider.ws = object()
     provider.voice = "voice"
     provider.get_payload_bytes = Mock(return_value=b"{}")
     provider.send_event = AsyncMock()
+
     asyncio.run(provider.start_session("B"))
-    assert order == ["receiver stopped", "stream reset", "encoder reset"]
+
+    assert order == ["cancel", "reset"]
     assert provider.current_sentence_id == "B"
     assert provider._sentence_text_map == {"B": "new"}
+
+
+def test_huoshan_reused_connection_restarts_monitor_task():
+    """ws 复用早返回也必须保证监听任务在跑，否则第二轮起无人 recv、全程无声。"""
+    async def scenario():
+        provider = huoshan.TTSProvider.__new__(huoshan.TTSProvider)
+        provider.enable_ws_reuse = True
+        provider._monitor_task = None
+        provider.ws = SimpleNamespace(close_code=None)
+
+        async def fake_monitor():
+            await asyncio.sleep(3600)
+
+        provider._start_monitor_tts_response = fake_monitor
+
+        ws = await provider._ensure_connection()
+        assert ws is provider.ws
+        task = provider._monitor_task
+        assert task is not None and not task.done()
+
+        # 已有存活监听任务时不得重复创建
+        existing = asyncio.create_task(fake_monitor())
+        provider._monitor_task = existing
+        await provider._ensure_connection()
+        assert provider._monitor_task is existing
+
+        for t in (task, existing):
+            t.cancel()
+            with suppress(asyncio.CancelledError):
+                await t
+
+    asyncio.run(scenario())
 
 
 def test_stale_audio_and_last_do_not_send_or_close_new_turn():
@@ -124,6 +160,7 @@ def test_openai_closes_http_stream_when_cancelled(functions):
     for attr in ("max_tokens", "temperature", "top_p", "frequency_penalty"):
         setattr(provider, attr, None)
     provider._apply_thinking_disabled = lambda params: None
+    provider.chat_template_kwargs = {}
     cancelled = False
 
     def chunks():

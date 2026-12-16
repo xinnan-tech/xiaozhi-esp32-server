@@ -98,8 +98,19 @@ class TTSProvider(TTSProviderBase):
         while not self.conn.stop_event.is_set():
             try:
                 message = self.tts_text_queue.get(timeout=1)
+
+                if self.conn.client_abort:
+                    logger.bind(tag=TAG).info("收到打断信息，终止TTS文本处理线程")
+                    continue
+
+                # 过滤旧轮次残留文本，并记录来源轮次供回调打标签
+                if message.sentence_id != self.conn.sentence_id:
+                    continue
+                self.current_sentence_id = message.sentence_id
+
                 if message.sentence_type == SentenceType.FIRST:
-                    # 初始化参数
+                    # 初始化参数，清理编码器残帧与跨分片前缀
+                    self.reset_stream_state()
                     self.processed_chars = 0
                     self.tts_text_buff = []
                     self.before_stop_play_files.clear()
@@ -134,6 +145,7 @@ class TTSProvider(TTSProviderBase):
         Returns:
             bool: 是否成功处理了文本
         """
+        turn_id = getattr(self, "current_sentence_id", None)
         full_text = "".join(self.tts_text_buff)
         remaining_text = full_text[self.processed_chars :]
         if remaining_text:
@@ -142,9 +154,9 @@ class TTSProvider(TTSProviderBase):
                 self.to_tts_single_stream(segment_text, is_last)
                 self.processed_chars += len(full_text)
             else:
-                self._process_before_stop_play_files()
+                self._process_before_stop_play_files(turn_id)
         else:
-            self._process_before_stop_play_files()
+            self._process_before_stop_play_files(turn_id)
 
     def to_tts_single_stream(self, text, is_last=False):
         try:
@@ -190,6 +202,9 @@ class TTSProvider(TTSProviderBase):
             payload["timber_weights"] = self.timber_weights
             payload["voice_setting"]["voice_id"] = ""
 
+        turn_id = getattr(self, "current_sentence_id", None)
+        handler = self.opus_handler_for_sentence(turn_id)
+
         frame_bytes = int(
             self.opus_encoder.sample_rate
             * self.opus_encoder.channels  # 1
@@ -210,15 +225,18 @@ class TTSProvider(TTSProviderBase):
                         logger.bind(tag=TAG).error(
                             f"TTS请求失败: {resp.status}, {await resp.text()}"
                         )
-                        self.tts_audio_queue.put((SentenceType.LAST, [], None))
+                        self.tts_audio_queue.put((SentenceType.LAST, [], None, turn_id))
                         return
 
                     self.pcm_buffer.clear()
-                    self.tts_audio_queue.put((SentenceType.FIRST, [], text))
+                    self.tts_audio_queue.put((SentenceType.FIRST, [], text, turn_id))
 
                     # 处理音频流数据
                     buffer = b""
                     async for chunk in resp.content.iter_any():
+                        # 打断/换轮即退出，释放 HTTP 流
+                        if not self.is_turn_active(turn_id):
+                            return
                         if not chunk:
                             continue
 
@@ -248,7 +266,9 @@ class TTSProvider(TTSProviderBase):
                                     logger.bind(tag=TAG).error(
                                         f"TTS请求失败, 错误码:{status_code}, 错误消息:{status_msg}"
                                     )
-                                    self.tts_audio_queue.put((SentenceType.LAST, [], None))
+                                    self.tts_audio_queue.put(
+                                        (SentenceType.LAST, [], None, turn_id)
+                                    )
                                     return
 
                                 status = data.get("data", {}).get("status", 1)
@@ -268,7 +288,7 @@ class TTSProvider(TTSProviderBase):
                             del self.pcm_buffer[:frame_bytes]
 
                             self.opus_encoder.encode_pcm_to_opus_stream(
-                                frame, end_of_stream=False, callback=self.handle_opus
+                                frame, end_of_stream=False, callback=handler
                             )
 
                     # flush 剩余不足一帧的数据
@@ -276,17 +296,17 @@ class TTSProvider(TTSProviderBase):
                         self.opus_encoder.encode_pcm_to_opus_stream(
                             bytes(self.pcm_buffer),
                             end_of_stream=True,
-                            callback=self.handle_opus,
+                            callback=handler,
                         )
                         self.pcm_buffer.clear()
 
                     # 如果是最后一段，输出音频获取完毕
                     if is_last:
-                        self._process_before_stop_play_files()
+                        self._process_before_stop_play_files(turn_id)
 
         except Exception as e:
             logger.bind(tag=TAG).error(f"TTS请求异常: {e}")
-            self.tts_audio_queue.put((SentenceType.LAST, [], None))
+            self.tts_audio_queue.put((SentenceType.LAST, [], None, turn_id))
 
     async def close(self):
         """资源清理"""

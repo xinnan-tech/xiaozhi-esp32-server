@@ -7,6 +7,7 @@ import uuid
 import time
 import queue
 import asyncio
+import concurrent.futures
 import threading
 import traceback
 import subprocess
@@ -1194,17 +1195,24 @@ class ConnectionHandler:
         # 更新系统prompt至上下文
         self.dialogue.update_system_message(self.prompt)
 
-    def chat(self, query, depth=0, current_sentence_id=None):
-        # 递归和线程池任务必须保留原始轮次，不能认领新的共享 sentence_id。
+    def _turn_cancelled(self, current_sentence_id):
+        """本任务对应的轮次已被取消或被新轮次取代。"""
+        return self.client_abort or current_sentence_id != self.sentence_id
+
+    def chat(self, query, depth=0, speaker=None, current_sentence_id=None):
+        # speaker: 本轮声纹身份快照，随工具调用下传；只有顶层调用（depth=0）
+        # 是轮次所有者（生成并登记 sentence_id），递归任务必须沿用传入的原始轮次
         if current_sentence_id is None:
-            current_sentence_id = uuid.uuid4().hex if depth == 0 else self.sentence_id
             if depth == 0:
+                current_sentence_id = uuid.uuid4().hex
                 self.sentence_id = current_sentence_id
+            else:
+                self.logger.bind(tag=TAG).error(
+                    f"递归 chat 缺少 current_sentence_id，depth={depth}，已拒绝执行"
+                )
+                return None
 
-        def cancelled():
-            return self.client_abort or current_sentence_id != self.sentence_id
-
-        if cancelled():
+        if self._turn_cancelled(current_sentence_id):
             return True
 
         if query is not None:
@@ -1264,7 +1272,7 @@ class ConnectionHandler:
                 )
                 memory_str = future.result()
 
-            if cancelled():
+            if self._turn_cancelled(current_sentence_id):
                 return True
 
             # 仅在该说话人首次出现时把身份注入 system，之后靠对话历史首轮保留，
@@ -1288,7 +1296,7 @@ class ConnectionHandler:
                 speaker_for_system = cs
 
             cancel_kwargs = (
-                {"cancel_check": cancelled}
+                {"cancel_check": lambda: self._turn_cancelled(current_sentence_id)}
                 if getattr(self.llm, "supports_cancel_check", False) else {}
             )
             if self.intent_type == "function_call" and functions is not None:
@@ -1310,7 +1318,7 @@ class ConnectionHandler:
                     **cancel_kwargs,
                 )
         except Exception as e:
-            if cancelled():
+            if self._turn_cancelled(current_sentence_id):
                 return True
             self.logger.bind(tag=TAG).error(f"LLM 处理出错 {query}: {e}")
             return None
@@ -1323,7 +1331,7 @@ class ConnectionHandler:
         emotion_flag = True
         try:
             for response in llm_responses:
-                if cancelled():
+                if self._turn_cancelled(current_sentence_id):
                     break
                 if self.intent_type == "function_call" and functions is not None:
                     content, tools_call = response
@@ -1388,7 +1396,7 @@ class ConnectionHandler:
                             )
                         )
         except Exception as e:
-            if cancelled():
+            if self._turn_cancelled(current_sentence_id):
                 return True
             self.logger.bind(tag=TAG).error(f"LLM stream processing error: {e}")
             self.tts.tts_text_queue.put(
@@ -1416,11 +1424,11 @@ class ConnectionHandler:
                 except Exception as e:
                     self.logger.bind(tag=TAG).debug(f"关闭 LLM 流失败: {e}")
             self.logger.bind(tag=TAG).debug(
-                f"CHAT_STREAM_END turn={current_sentence_id} interrupted={cancelled()}"
+                f"CHAT_STREAM_END turn={current_sentence_id} interrupted={self._turn_cancelled(current_sentence_id)}"
             )
 
         # 中断后不能执行已缓存的工具调用、写残缺历史或发 LAST。
-        if cancelled():
+        if self._turn_cancelled(current_sentence_id):
             return True
 
         # 处理function call
@@ -1512,8 +1520,15 @@ class ConnectionHandler:
 
                 # 收集所有工具调用的 Future
                 futures_with_data = []
+
+                def cancel_pending_tools():
+                    for f, _, _ in futures_with_data:
+                        f.cancel()
+
                 for tool_call_data in tool_calls_list:
-                    if cancelled():
+                    if self._turn_cancelled(current_sentence_id):
+                        # 已提交的 future 一并取消
+                        cancel_pending_tools()
                         return True
                     self.logger.bind(tag=TAG).debug(
                         f"function_name={tool_call_data['name']}, function_id={tool_call_data['id']}, function_arguments={tool_call_data['arguments']}"
@@ -1525,9 +1540,11 @@ class ConnectionHandler:
 
                     async def invoke_tool(data=tool_call_data):
                         # 提交到事件循环后也可能已换轮，在真正执行前再次判断。
-                        if cancelled():
+                        if self._turn_cancelled(current_sentence_id):
                             return None
-                        return await self.func_handler.handle_llm_function_call(self, data)
+                        return await self.func_handler.handle_llm_function_call(
+                            self, data, speaker=speaker
+                        )
 
                     future = asyncio.run_coroutine_threadsafe(invoke_tool(), self.loop)
                     futures_with_data.append((future, tool_call_data, tool_input))
@@ -1539,9 +1556,31 @@ class ConnectionHandler:
 
                 for future, tool_call_data, tool_input in futures_with_data:
                     try:
-                        result = future.result(timeout=tool_call_timeout)
-                        if cancelled() or result is None:
+                        # 分段等待：完成即唤醒，等待期间响应取消，总预算 tool_call_timeout
+                        deadline = time.time() + tool_call_timeout
+                        while True:
+                            try:
+                                result = future.result(timeout=0.2)
+                                break
+                            except concurrent.futures.TimeoutError:
+                                if self._turn_cancelled(current_sentence_id):
+                                    cancel_pending_tools()
+                                    return True
+                                if time.time() >= deadline:
+                                    raise
+                        if self._turn_cancelled(current_sentence_id):
+                            # 取消剩余未完成的 future
+                            cancel_pending_tools()
                             return True
+                        if result is None:
+                            # 插件函数自身返回 None：不是取消，按错误处理，避免静默结束
+                            self.logger.bind(tag=TAG).error(
+                                f"工具 {tool_call_data['name']} 返回 None，按错误处理"
+                            )
+                            result = ActionResponse(
+                                action=Action.ERROR,
+                                result="工具没有返回结果，请稍后再试下！",
+                            )
                         tool_results.append((result, tool_call_data))
                         # 使用公共方法上报工具调用结果
                         enqueue_tool_report(self, tool_call_data['name'], tool_input, str(result.result) if result.result else None, report_tool_call=False)
@@ -1559,16 +1598,16 @@ class ConnectionHandler:
                         enqueue_tool_report(self, tool_call_data['name'], tool_input, str(e), report_tool_call=False)
 
                 # 统一处理工具调用结果
-                if cancelled():
+                if self._turn_cancelled(current_sentence_id):
                     return True
                 if tool_results:
                     self._handle_function_result(
                         tool_results, depth=depth, streamed_text=streamed_text,
-                        current_sentence_id=current_sentence_id,
+                        speaker=speaker, current_sentence_id=current_sentence_id,
                     )
 
         # 存储对话内容
-        if cancelled():
+        if self._turn_cancelled(current_sentence_id):
             return True
         if len(response_message) > 0:
             text_buff = "".join(response_message)
@@ -1592,19 +1631,16 @@ class ConnectionHandler:
 
         return True
 
-    def _handle_function_result(self, tool_results, depth, streamed_text="", current_sentence_id=None):
+    def _handle_function_result(self, tool_results, depth, streamed_text="", speaker=None, current_sentence_id=None):
         current_sentence_id = current_sentence_id or self.sentence_id
 
-        def cancelled():
-            return self.client_abort or current_sentence_id != self.sentence_id
-
-        if cancelled():
+        if self._turn_cancelled(current_sentence_id):
             return
         need_llm_tools = []
         record_tools = []
 
         for result, tool_call_data in tool_results:
-            if cancelled():
+            if self._turn_cancelled(current_sentence_id):
                 return
             if result.action in [
                 Action.RESPONSE,
@@ -1628,7 +1664,7 @@ class ConnectionHandler:
                 pass
 
         # Action.RECORD：写入完整工具调用链（assistant(tool_calls) → tool(result) → assistant(response)）
-        if cancelled():
+        if self._turn_cancelled(current_sentence_id):
             return
         # 模型从历史中学到工具调用模式，不额外调用LLM
         if record_tools:
@@ -1709,7 +1745,10 @@ class ConnectionHandler:
                         )
                     )
 
-            self.chat(None, depth=depth + 1, current_sentence_id=current_sentence_id)
+            self.chat(
+                None, depth=depth + 1, speaker=speaker,
+                current_sentence_id=current_sentence_id,
+            )
 
     def _report_worker(self):
         """聊天记录上报工作线程"""
