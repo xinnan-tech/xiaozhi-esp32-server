@@ -12,16 +12,28 @@ class ReportQueue(queue.Queue):
             size = 64
         super().__init__(maxsize=size if size > 0 else 64)
         self.dropped = 0
-        self._counter_lock = threading.Lock()
+        self._offer_lock = threading.Lock()
 
-    def offer(self, item, logger):
-        try:
-            self.put_nowait(item)
-            return True
-        except queue.Full:
-            with self._counter_lock:
+    def offer(self, item, logger, context=""):
+        """入队；队满时丢最旧腾位，保留最新记录。"""
+        count = 0
+        with self._offer_lock:
+            try:
+                self.put_nowait(item)
+                return
+            except queue.Full:
+                pass
+            # 腾位需容忍消费方并发取空
+            try:
+                self.get_nowait()
+                self.task_done()
                 self.dropped += 1
                 count = self.dropped
-            if count == 1 or count % 100 == 0:
-                logger.warning(f"上报队列已满，容量={self.maxsize}，累计跳过={count}")
-            return False
+            except queue.Empty:
+                pass
+            self.put_nowait(item)  # 持锁内 put 必成功
+        if count and (count == 1 or count % 100 == 0):
+            msg = f"上报队列已满，丢弃最旧记录腾位，容量={self.maxsize}，累计丢弃={count}"
+            if context:
+                msg += f"，设备={context}"
+            logger.warning(msg)
