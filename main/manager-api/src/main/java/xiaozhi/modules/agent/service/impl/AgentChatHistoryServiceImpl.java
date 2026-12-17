@@ -8,6 +8,7 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.collection.ListUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -43,7 +44,9 @@ public class AgentChatHistoryServiceImpl extends CrudRepository<AiAgentChatHisto
 
     private final AgentChatTitleService agentChatTitleService;
 
+    // 分页插件分两次查询总数和会话列表，两次读取必须看到同一批记录。
     @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageData<AgentChatSessionDTO> getSessionListByAgentId(Map<String, Object> params) {
         String agentId = (String) params.get("agentId");
         int page = Integer.parseInt(params.get(Constant.PAGE).toString());
