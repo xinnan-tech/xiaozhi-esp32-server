@@ -102,6 +102,40 @@ def test_abort_during_current_stream_still_interrupts():
     assert _sent_texts(conn) == ["第一句。"]
 
 
+def test_clean_abort_keeps_partial_for_followup():
+    """打断未换轮：partial 进历史（"接着说"依赖），且不发 LAST。"""
+    conn = _make_conn(["第一句。", "第二句。", "第三句。"], abort_at=1)
+
+    assert ConnectionHandler.chat(conn, "念一首诗", current_sentence_id="turn-1") is True
+
+    assistant_msgs = [
+        m["content"] for m in conn.dialogue.get_llm_dialogue()
+        if m["role"] == "assistant"
+    ]
+    assert assistant_msgs == ["第一句。"]
+    assert conn.tts.stored_text.get("turn-1") == "第一句。"
+
+    while not conn.tts.tts_text_queue.empty():
+        item = conn.tts.tts_text_queue.get_nowait()
+        assert item.sentence_type.name != "LAST"
+
+
+def test_clean_abort_with_tool_calls_skips_tools_but_keeps_partial():
+    """打断落在流结束与工具调度之间：不执行工具。"""
+    conn = _make_conn([])
+    conn.intent_type = "function_call"
+
+    def response_with_functions(session_id, dialogue, functions=None, **kwargs):
+        yield "", [{"id": "t1", "name": "play_music", "arguments": "{}"}]
+        conn.client_abort = True
+
+    conn.llm.response_with_functions = response_with_functions
+
+    # 误入工具分支会因缺 func_handler 抛错
+    assert ConnectionHandler.chat(conn, "播放音乐", current_sentence_id="turn-1") is True
+    assert not conn.tts.stored_text
+
+
 def test_no_abort_delivers_whole_answer():
     """没有任何打断时，全部分片都要投递给 TTS。"""
     conn = _make_conn(["一", "二", "三"])

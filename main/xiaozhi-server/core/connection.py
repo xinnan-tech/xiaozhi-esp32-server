@@ -1427,12 +1427,12 @@ class ConnectionHandler:
                 f"CHAT_STREAM_END turn={current_sentence_id} interrupted={self._turn_cancelled(current_sentence_id)}"
             )
 
-        # 中断后不能执行已缓存的工具调用、写残缺历史或发 LAST。
-        if self._turn_cancelled(current_sentence_id):
+        # 换轮即过期：不执行工具、不写历史；仅打断时跳过工具，partial 仍写入
+        if current_sentence_id != self.sentence_id:
             return True
 
         # 处理function call
-        if tool_call_flag:
+        if tool_call_flag and not self.client_abort:
             bHasError = False
             # 处理基于文本的工具调用格式
             if len(tool_calls_list) == 0 and content_arguments:
@@ -1606,15 +1606,16 @@ class ConnectionHandler:
                         speaker=speaker, current_sentence_id=current_sentence_id,
                     )
 
-        # 存储对话内容
-        if self._turn_cancelled(current_sentence_id):
+        # 换轮后不得写入，打断时仍写入 partial
+        if current_sentence_id != self.sentence_id:
             return True
         if len(response_message) > 0:
             text_buff = "".join(response_message)
             self.tts.store_tts_text(current_sentence_id, text_buff)
             self.dialogue.put(Message(role="assistant", content=text_buff))
 
-        if depth == 0:
+        # 打断后 stop 已直发，无需收尾
+        if depth == 0 and not self.client_abort:
             self.tts.tts_text_queue.put(
                 TTSMessageDTO(
                     sentence_id=current_sentence_id,
