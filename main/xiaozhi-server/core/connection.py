@@ -29,6 +29,7 @@ from core.utils.modules_initialize import (
     initialize_asr,
 )
 from core.handle.reportHandle import report, enqueue_tool_report
+from core.utils.report_queue import ReportQueue
 from core.providers.tts.default import DefaultTTS
 from concurrent.futures import ThreadPoolExecutor
 from core.utils.dialogue import Message, Dialogue
@@ -132,7 +133,7 @@ class ConnectionHandler:
         self.executor = ThreadPoolExecutor(max_workers=5)
 
         # 添加上报线程池
-        self.report_queue = queue.Queue()
+        self.report_queue = ReportQueue()
         self.report_thread = None
         # 未来可以通过修改此处，调节asr的上报和tts的上报，目前默认都开启
         self.report_asr_enable = self.read_config_from_api
@@ -1758,15 +1759,16 @@ class ConnectionHandler:
                 # 从队列获取数据，设置超时以便定期检查停止事件
                 item = self.report_queue.get(timeout=1)
                 if item is None:  # 检测毒丸对象
+                    self.report_queue.task_done()
                     break
                 try:
-                    # 检查线程池状态
-                    if self.executor is None:
-                        continue
-                    # 提交任务到线程池
-                    self.executor.submit(self._process_report, *item)
+                    # 已在专用上报线程内，避免慢请求和重试占用聊天线程池。
+                    if not self.stop_event.is_set():
+                        self._process_report(*item)
                 except Exception as e:
                     self.logger.bind(tag=TAG).error(f"聊天记录上报线程异常: {e}")
+                finally:
+                    self.report_queue.task_done()
             except queue.Empty:
                 continue
             except Exception as e:
@@ -1781,9 +1783,6 @@ class ConnectionHandler:
             asyncio.run(report(self, type, text, audio_data, report_time))
         except Exception as e:
             self.logger.bind(tag=TAG).error(f"上报处理异常: {e}")
-        finally:
-            # 标记任务完成
-            self.report_queue.task_done()
 
     def clearSpeakStatus(self):
         self.client_is_speaking = False
