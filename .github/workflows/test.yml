@@ -42,9 +42,9 @@ jobs:
       - name: Run tests
         working-directory: main/xiaozhi-server
         run: |
-          # Edge TTS 那条要连微软公网，runner 的出口 IP 会被风控挡掉，先排除。
-          # 根治办法是给它打 live 标记，让 mock 模式下自动不收（另开一条改）
-          pytest tests/ -v -k "not test_tts_text_to_speak_writes_file"
+          # edge_tts 在 mock 模式下被 conftest 换成离线桩，不再连微软公网，
+          # 所以不需要再把 TTS 那条用例 -k 排除掉。
+          pytest tests/ -v
 
   java:
     name: Java (manager-api)

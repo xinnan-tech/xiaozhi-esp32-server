@@ -7,11 +7,10 @@ Live 模式（``RUN_LIVE_API_TESTS=1``）：调真实 TTS provider。
 接口约定（core/providers/tts/base.py）：
     text_to_speak(text, output_file) -> 异步，把合成结果写到 output_file
 
-注意：
-- 3 个构造测试不依赖云服务；第 4 个 test_tts_text_to_speak_writes_nonempty_file
-  才是真链路测试，会真发 HTTP。
-- Mock 模式下：第 4 个测试断言宽松 —— 文件存在即可（shim 创建空文件），
-  不强求 size > 0。Live 模式下严格校验 size > 0。
+用例分层：
+- 3 个构造测试：只验证 provider 能从配置实例化，不依赖云服务。
+- test_tts_text_to_speak_writes_file：走 conftest 的 edge_tts 离线桩，
+  验证「文本 → 音频文件」的写盘链路，mock 模式下也必须能跑通。
 """
 from __future__ import annotations
 
@@ -25,7 +24,6 @@ from types import SimpleNamespace
 import pytest
 
 from tests.conftest import (
-    LIVE_API_TESTS,
     get_provider_config,
     get_provider_type,
     get_selected_provider_name,
@@ -81,8 +79,8 @@ def test_tts_provider_has_output_dir() -> None:
     assert provider.output_file, "output_file 不应为空"
 
 
-def test_tts_text_to_speak_writes_file() -> None:
-    """Mock 模式：断言 file 存在即可。Live 模式：断言 size > 0。
+def _synthesize(text: str = "测试一下") -> str:
+    """跑一次 text_to_speak，返回写出的文件路径（调用方负责删除）。
 
     参考 performance_tester_tts.py 的实现：
     - mock conn（sample_rate/audio_format/stop_event/client_abort/headers）
@@ -90,7 +88,6 @@ def test_tts_text_to_speak_writes_file() -> None:
     - generate_filename() 拿输出路径
     - text_to_speak() 异步调云服务，写文件
     - 10s 超时
-    - 用完删掉测试文件，避免 tmp/ 目录堆积
     """
     provider = _build_provider()
 
@@ -116,21 +113,35 @@ def test_tts_text_to_speak_writes_file() -> None:
         provider.opus_encoder = SimpleNamespace()
 
     out_file = provider.generate_filename()
+
+    async def run():
+        await asyncio.wait_for(
+            provider.text_to_speak(text, out_file),
+            timeout=10.0,
+        )
+
+    asyncio.run(run())
+    return out_file
+
+
+def _cleanup(path: str) -> None:
+    """删掉测试产出的音频文件，避免 tmp/ 目录堆积。"""
+    if os.path.exists(path):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def test_tts_text_to_speak_writes_file() -> None:
+    """离线链路：文本 → 音频文件必须真的写出内容。
+
+    mock 模式下 edge_tts 被 conftest 换成了专用桩，产出确定性的假音频，
+    所以这条用例不依赖网络也不依赖密钥，任何时候都能跑。
+    """
+    out_file = _synthesize()
     try:
-        async def run():
-            await asyncio.wait_for(
-                provider.text_to_speak("测试一下", out_file),
-                timeout=10.0,
-            )
-
-        asyncio.run(run())
-
         assert os.path.exists(out_file), f"输出文件不存在：{out_file}"
-        if LIVE_API_TESTS:
-            assert os.path.getsize(out_file) > 0, f"输出文件为空：{out_file}"
+        assert os.path.getsize(out_file) > 0, f"输出文件为空：{out_file}"
     finally:
-        if os.path.exists(out_file):
-            try:
-                os.remove(out_file)
-            except OSError:
-                pass
+        _cleanup(out_file)
