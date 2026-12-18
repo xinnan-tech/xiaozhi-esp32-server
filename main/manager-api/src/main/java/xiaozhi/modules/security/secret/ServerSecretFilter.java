@@ -1,9 +1,11 @@
 package xiaozhi.modules.security.secret;
 
 import java.io.IOException;
+import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.shiro.web.filter.authc.AuthenticatingFilter;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.ServletRequest;
@@ -14,7 +16,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import xiaozhi.common.constant.Constant;
 import xiaozhi.common.exception.ErrorCode;
-import xiaozhi.common.utils.HttpContextUtils;
+import xiaozhi.common.utils.CorsUtils;
 import xiaozhi.common.utils.JsonUtils;
 import xiaozhi.common.utils.Result;
 import xiaozhi.modules.sys.service.SysParamsService;
@@ -26,6 +28,11 @@ import xiaozhi.modules.sys.service.SysParamsService;
 @RequiredArgsConstructor
 public class ServerSecretFilter extends AuthenticatingFilter {
     private final SysParamsService sysParamsService;
+
+    /**
+     * 允许的跨域来源；为空表示不放行任何跨域来源。
+     */
+    private final List<String> allowedOrigins;
 
     @Override
     protected ServerSecretToken createToken(ServletRequest request, ServletResponse response) {
@@ -55,7 +62,7 @@ public class ServerSecretFilter extends AuthenticatingFilter {
         String token = getRequestToken((HttpServletRequest) servletRequest);
         if (StringUtils.isBlank(token)) {
             // token为空，返回401
-            this.sendUnauthorizedResponse((HttpServletResponse) servletResponse, "服务器密钥不能为空");
+            this.sendUnauthorizedResponse((HttpServletResponse) servletResponse, (HttpServletRequest) servletRequest, "服务器密钥不能为空");
             return false;
         }
 
@@ -63,7 +70,7 @@ public class ServerSecretFilter extends AuthenticatingFilter {
         String serverSecret = getServerSecret();
         if (StringUtils.isBlank(serverSecret) || !serverSecret.equals(token)) {
             // token无效，返回401
-            this.sendUnauthorizedResponse((HttpServletResponse) servletResponse, "无效的服务器密钥");
+            this.sendUnauthorizedResponse((HttpServletResponse) servletResponse, (HttpServletRequest) servletRequest, "无效的服务器密钥");
             return false;
         }
 
@@ -71,12 +78,11 @@ public class ServerSecretFilter extends AuthenticatingFilter {
     }
 
     /**
-     * 发送未授权响应
+     * 发送未授权响应。只有白名单内的来源才回显 Origin。
      */
-    private void sendUnauthorizedResponse(HttpServletResponse response, String message) {
+    private void sendUnauthorizedResponse(HttpServletResponse response, HttpServletRequest request, String message) {
         response.setContentType("application/json;charset=utf-8");
-        response.setHeader("Access-Control-Allow-Credentials", "true");
-        response.setHeader("Access-Control-Allow-Origin", HttpContextUtils.getOrigin());
+        applyCorsHeaders(response, request);
 
         try {
             String json = JsonUtils.toJsonString(new Result<Void>().error(ErrorCode.UNAUTHORIZED, message));
@@ -84,6 +90,13 @@ public class ServerSecretFilter extends AuthenticatingFilter {
         } catch (IOException e) {
             log.error("响应输出失败", e);
         }
+    }
+
+    /**
+     * 按来源白名单补跨域响应头。
+     */
+    private void applyCorsHeaders(HttpServletResponse response, HttpServletRequest request) {
+        CorsUtils.applyCorsHeaders(response, request.getHeader(HttpHeaders.ORIGIN), allowedOrigins);
     }
 
     /**

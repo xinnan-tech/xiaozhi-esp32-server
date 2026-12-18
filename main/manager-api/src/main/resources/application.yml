@@ -43,6 +43,11 @@ renren:
     enabled: true
     exclude-urls:
 
+# 跨域来源白名单（逗号分隔）。留空表示不放行任何跨域来源。
+# 智控台与 API 同源部署时无需配置；前后端分离部署时把前端来源填进来。
+cors:
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+
 #mybatis
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
