@@ -96,8 +96,33 @@ class ASRProviderBase(ABC):
                 pcm_bytes = b"".join(conn.asr_audio)
                 # 检查是否有足够的音频数据（每帧1920字节，15帧约28800字节）
                 if len(pcm_bytes) > 1920 * 15:
+                    if getattr(conn, "config", {}).get("asr_overlap_vad") is True:
+                        conn.reset_audio_states()
+                        await self._dispatch_utterance(conn, [pcm_bytes])
+                        return
                     await self.handle_voice_stop(conn, [pcm_bytes])
                 conn.reset_audio_states()
+
+    async def _dispatch_utterance(self, conn, frames):
+        # Only one active recognition per connection. At the next endpoint,
+        # apply backpressure instead of accumulating tasks or dropping speech.
+        while (previous := getattr(conn, "_utterance_task", None)) is not None:
+            if previous.done():
+                break
+            await asyncio.shield(previous)
+        if conn.stop_event.is_set() or getattr(conn, "_asr_closing", False):
+            return
+
+        async def recognize():
+            try:
+                await self.handle_voice_stop(conn, frames)
+            except Exception:
+                logger.bind(tag=TAG).exception("后台语音识别失败")
+            finally:
+                if conn._utterance_task is asyncio.current_task():
+                    conn._utterance_task = None
+
+        conn._utterance_task = asyncio.create_task(recognize())
 
     # 处理语音停止
     async def handle_voice_stop(self, conn: "ConnectionHandler", asr_audio_task: List[bytes]):
@@ -190,6 +215,8 @@ class ASRProviderBase(ABC):
                     else None
                 )
                 audio_snapshot = asr_audio_task.copy()
+                if getattr(conn, "_asr_closing", False):
+                    return
                 enqueue_asr_report(conn, enhanced_text, audio_snapshot)
                 # 使用自定义模块进行上报
                 await startToChat(conn, enhanced_text, speaker=speaker)
