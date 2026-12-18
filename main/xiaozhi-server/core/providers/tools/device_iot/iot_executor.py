@@ -3,8 +3,12 @@
 import json
 import asyncio
 from typing import Dict, Any
+from config.logger import setup_logging
 from ..base import ToolType, ToolDefinition, ToolExecutor
 from plugins_func.register import Action, ActionResponse
+
+TAG = __name__
+logger = setup_logging()
 
 
 class DeviceIoTExecutor(ToolExecutor):
@@ -96,6 +100,11 @@ class DeviceIoTExecutor(ToolExecutor):
             return ActionResponse(action=Action.ERROR, response="无法解析IoT工具名称")
 
         except Exception as e:
+            # 异常不能静默吞掉：设备端只能看到 response_failure，
+            # 服务端不记日志就完全查不到失败原因
+            logger.bind(tag=TAG).error(
+                f"IoT 工具 {tool_name} 执行失败: {e}", exc_info=True
+            )
             response_failure = arguments.get("response_failure", "操作失败")
             return ActionResponse(action=Action.ERROR, response=response_failure)
 
