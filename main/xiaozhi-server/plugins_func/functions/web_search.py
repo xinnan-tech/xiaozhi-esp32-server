@@ -249,6 +249,62 @@ async def _search_specstream(api_key: str, query: str, max_results: int) -> str:
     return "\n".join(lines)
 
 
+async def _search_tinyfish(api_key: str, query: str, max_results: int) -> str:
+    """调用TinyFish搜索API"""
+    url = "https://api.search.tinyfish.ai"
+    headers = {
+        "X-API-Key": api_key,
+        "X-TF-Client-Name": "xiaozhi-esp32-server",  # 供TinyFish统计来源
+        "User-Agent": "xiaozhi-esp32-server",
+    }
+    # 接口没有条数参数，按max_results在本地截断；不传location/language，使用服务端默认
+    params = {"query": query}
+    logger.bind(tag=TAG).debug(f"TinyFish搜索请求 | URL: {url} | params: {params}")
+    async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=3.0)) as client:
+        response = await client.get(url, params=params, headers=headers)
+    try:
+        data = response.json()
+    except ValueError:
+        data = {}
+    logger.bind(tag=TAG).debug(f"TinyFish搜索响应 | status: {response.status_code}")
+
+    if response.status_code != 200:
+        # 错误信封为 {"error": {"code": "...", "message": "...", "details": ...}}
+        error = data.get("error", {}) if isinstance(data, dict) else {}
+        code = error.get("code", "") if isinstance(error, dict) else ""
+        detail = error.get("message", "") if isinstance(error, dict) else ""
+        logger.bind(tag=TAG).error(
+            f"TinyFish搜索失败 | status: {response.status_code} | code: {code} | detail: {detail}"
+        )
+        if response.status_code == 401:
+            return "联网搜索请求失败，请检查API Key是否正确。"
+        details = error.get("details") if isinstance(error, dict) else None
+        reason = details.get("reason", "") if isinstance(details, dict) else ""
+        # 402，或429且details.reason为free_allowance_exhausted：账户当前不能完成搜索，需要检查账户
+        if response.status_code == 402 or reason == "free_allowance_exhausted":
+            status = f"HTTP {response.status_code} {code or ''}".strip()
+            return f"联网搜索请求被拒绝（TinyFish {status}），请检查TinyFish账户。"
+        # 其余（400参数错误、429限流、5xx暂时性故障等）统一引导重试
+        return "联网搜索请求失败，请稍后重试。"
+
+    results = data.get("results", []) if isinstance(data, dict) else []
+    if not results:
+        return "未找到相关搜索结果。"
+
+    lines = ["【联网搜索结果】"]
+    for i, item in enumerate(results[:max(1, max_results)], 1):
+        title = item.get("title") or "无标题"
+        snippet = item.get("snippet", "")
+        date = item.get("date") or ""
+        lines.append(f"{i}. 标题：{title}")
+        if date:
+            lines.append(f"   日期：{date}")
+        if snippet:
+            lines.append(f"   摘要：{snippet}")
+
+    return "\n".join(lines)
+
+
 @register_function("web_search", WEB_SEARCH_FUNCTION_DESC, ToolType.SYSTEM_CTL)
 async def web_search(conn: "ConnectionHandler", query: str = None):
     logger.bind(tag=TAG).info(f"web_search 被调用 | query={query}")
@@ -279,6 +335,8 @@ async def web_search(conn: "ConnectionHandler", query: str = None):
             result_text = await _search_outcrawl(api_key, query, max_results)
         elif provider == "specstream":
             result_text = await _search_specstream(api_key, query, max_results)
+        elif provider == "tinyfish":
+            result_text = await _search_tinyfish(api_key, query, max_results)
         else:
             return ActionResponse(
                 Action.REQLLM,
