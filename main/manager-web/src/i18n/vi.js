@@ -27,6 +27,10 @@ export default {
   'header.changePassword': 'Đổi mật khẩu',
   'header.logout': 'Đăng xuất',
   'header.searchPlaceholder': 'Tên, thẻ hoặc tìm kiếm mac',
+  'header.integration': 'Tích hợp',
+  'header.todoConfig': 'Cấu hình việc cần làm',
+  'header.dyclawConfig': 'DYCLAW',
+  'integration.placeholder': 'Các chức năng cấu hình sẽ được bổ sung sau',
 
   // McpToolCallDialog component text
   'mcpToolCall.title': 'Gọi công cụ',

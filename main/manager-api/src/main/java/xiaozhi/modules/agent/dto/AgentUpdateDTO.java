@@ -6,9 +6,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.type.TypeReference;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import lombok.ToString;
 import xiaozhi.common.utils.JsonUtils;
 
 /**
@@ -121,6 +123,11 @@ public class AgentUpdateDTO implements Serializable {
 
         @Schema(description = "函数参数信息", nullable = true)
         private HashMap<String, Object> paramInfo = new HashMap<>();
+
+        @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+        @ToString.Exclude
+        @Schema(accessMode = Schema.AccessMode.WRITE_ONLY)
+        private String dyclawPassword;
 
         public void setParamInfo(Object paramInfo) {
             this.paramInfo = normalizeParamInfo(paramInfo);

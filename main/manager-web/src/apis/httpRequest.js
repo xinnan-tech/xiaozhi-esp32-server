@@ -113,6 +113,7 @@ function sendRequest() {
         _header: { 'content-type': 'application/json; charset=utf-8' },
         _url: '',
         _responseType: undefined, // 新增响应类型字段
+        _timeout: undefined,
         'send'() {
             // 设置语言请求头
             const currentLang = i18n.locale;
@@ -133,7 +134,8 @@ function sendRequest() {
                 fly.request(this._url, this._data, {
                     method: this._method,
                     headers: this._header,
-                    responseType: this._responseType
+                    responseType: this._responseType,
+                    timeout: this._timeout || fly.config.timeout
                 }).then((res) => {
                     const error = httpHandlerError(res, this._failCallback, this._networkFailCallback);
                     if (error) {
@@ -185,6 +187,10 @@ function sendRequest() {
         },
         'method'(method) {
             this._method = method
+            return this
+        },
+        'timeout'(timeout) {
+            this._timeout = timeout
             return this
         },
         'header'(header) {

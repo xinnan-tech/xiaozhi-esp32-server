@@ -4,7 +4,7 @@ version: '3'
 services:
   # Server模块
   xiaozhi-esp32-server:
-    image: ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server:server_latest
+    image: ghcr.io/xinnan-tech/xiaozhi-esp32-server:server_latest
     container_name: xiaozhi-esp32-server
     depends_on:
       - xiaozhi-esp32-server-db
@@ -21,6 +21,8 @@ services:
       - seccomp:unconfined
     environment:
       - TZ=Asia/Shanghai
+      - XIAOZHI_DYCLAW_ALLOWED_ORIGINS=${XIAOZHI_DYCLAW_ALLOWED_ORIGINS:-}
+      - XIAOZHI_DYCLAW_CA_CERT=${XIAOZHI_DYCLAW_CA_CERT:-}
     volumes:
       # 配置文件目录
       - ./data:/opt/xiaozhi-esp32-server/data
@@ -45,6 +47,9 @@ services:
     environment:
       - TZ=Asia/Shanghai
       - XIAOZHI_SHARED_MCP_BASE_URL=${XIAOZHI_SHARED_MCP_BASE_URL:-http://xiaozhi-esp32-server:8003}
+      - XIAOZHI_MODEL_TEST_BASE_URL=${XIAOZHI_MODEL_TEST_BASE_URL:-http://xiaozhi-esp32-server:8003}
+      - XIAOZHI_DYCLAW_ALLOWED_ORIGINS=${XIAOZHI_DYCLAW_ALLOWED_ORIGINS:-}
+      - XIAOZHI_DYCLAW_CREDENTIAL_KEY=${XIAOZHI_DYCLAW_CREDENTIAL_KEY:-}
       - SPRING_DATASOURCE_DRUID_URL=jdbc:mysql://xiaozhi-esp32-server-db:3306/xiaozhi_esp32_server?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&nullCatalogMeansCurrent=true&connectTimeout=30000&socketTimeout=30000&autoReconnect=true&failOverReadOnly=false&maxReconnects=10
       - SPRING_DATASOURCE_DRUID_USERNAME=root
       - SPRING_DATASOURCE_DRUID_PASSWORD=123456

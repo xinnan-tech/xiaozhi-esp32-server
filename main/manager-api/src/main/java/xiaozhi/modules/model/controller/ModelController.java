@@ -2,6 +2,7 @@ package xiaozhi.modules.model.controller;
 
 import java.util.List;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,6 +31,7 @@ import xiaozhi.modules.model.dto.VoiceDTO;
 import xiaozhi.modules.model.entity.ModelConfigEntity;
 import xiaozhi.modules.model.service.ModelConfigService;
 import xiaozhi.modules.model.service.ModelProviderService;
+import xiaozhi.modules.model.service.ModelTestService;
 import xiaozhi.modules.timbre.service.TimbreService;
 
 @AllArgsConstructor
@@ -43,6 +45,7 @@ public class ModelController {
     private final ModelConfigService modelConfigService;
     private final ConfigService configService;
     private final AgentTemplateService agentTemplateService;
+    private final ModelTestService modelTestService;
 
     @GetMapping("/names")
     @Operation(summary = "获取所有模型名称")
@@ -161,6 +164,14 @@ public class ModelController {
 
         configService.getConfig(false);
         return new Result<Void>();
+    }
+
+    @PostMapping("/{modelType}/{id}/test")
+    @Operation(summary = "测试模型配置")
+    @RequiresPermissions("sys:role:superAdmin")
+    public Result<JsonNode> testModel(@PathVariable String modelType, @PathVariable String id,
+            @RequestBody(required = false) JsonNode input) {
+        return new Result<JsonNode>().ok(modelTestService.test(id, modelType, input));
     }
 
     @GetMapping("/{modelId}/voices")

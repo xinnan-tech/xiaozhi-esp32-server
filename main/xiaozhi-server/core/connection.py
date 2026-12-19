@@ -96,6 +96,7 @@ class ConnectionHandler:
     ):
         self.common_config = config
         self.config = copy.deepcopy(config)
+        self.dyclaw_knowledge_config = None
         self.session_id = str(uuid.uuid4())
         self.logger = setup_logging()
         self.server = server  # 保存server实例的引用
@@ -928,6 +929,7 @@ class ConnectionHandler:
             self.logger.bind(tag=TAG).error(f"后台初始化失败: {e}")
 
     async def _initialize_private_config_async(self):
+        self.dyclaw_knowledge_config = None
         """从接口异步获取差异化配置（异步版本，不阻塞主循环）"""
         if not self.read_config_from_api:
             self.need_bind = False
@@ -1012,6 +1014,9 @@ class ConnectionHandler:
                 plugin_from_server = private_config.get("plugins", {})
                 for plugin, config_str in plugin_from_server.items():
                     plugin_from_server[plugin] = json.loads(config_str)
+                if "query_dyclaw_knowledge" in plugin_from_server:
+                    self.dyclaw_knowledge_config = plugin_from_server["query_dyclaw_knowledge"]
+                    plugin_from_server["query_dyclaw_knowledge"] = {}
                 # 将模块级别的插件配置复制到各具体函数名，
                 # 方便后续 per-function 查找描述、news_sources 等配置
                 for module_name, func_names in module_func_map.items():

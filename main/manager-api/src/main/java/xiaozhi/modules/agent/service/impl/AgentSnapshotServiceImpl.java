@@ -59,6 +59,7 @@ import xiaozhi.modules.agent.service.AgentContextProviderService;
 import xiaozhi.modules.agent.service.AgentPluginMappingService;
 import xiaozhi.modules.agent.service.AgentSnapshotService;
 import xiaozhi.modules.agent.service.AgentTagService;
+import xiaozhi.modules.agent.service.DyclawKnowledgeConfig;
 import xiaozhi.modules.agent.vo.AgentInfoVO;
 import xiaozhi.modules.agent.vo.AgentSnapshotVO;
 import xiaozhi.modules.correctword.service.CorrectWordFileService;
@@ -386,7 +387,9 @@ public class AgentSnapshotServiceImpl extends BaseServiceImpl<AgentSnapshotDao, 
         return mappings.stream().map(mapping -> {
             AgentUpdateDTO.FunctionInfo info = new AgentUpdateDTO.FunctionInfo();
             info.setPluginId(mapping.getPluginId());
-            info.setParamInfo(parseParamInfo(mapping.getParamInfo()));
+            Map<String, Object> params = parseParamInfo(mapping.getParamInfo());
+            info.setParamInfo(DyclawKnowledgeConfig.PLUGIN_ID.equals(mapping.getPluginId())
+                    ? DyclawKnowledgeConfig.publicParams(params) : params);
             return info;
         }).toList();
     }
@@ -607,6 +610,11 @@ public class AgentSnapshotServiceImpl extends BaseServiceImpl<AgentSnapshotDao, 
     }
 
     private void restoreFunctions(String agentId, List<AgentUpdateDTO.FunctionInfo> functions) {
+        AgentPluginMapping previousDyclaw = functions != null && functions.stream()
+                .anyMatch(info -> DyclawKnowledgeConfig.PLUGIN_ID.equals(info.getPluginId()))
+                        ? agentPluginMappingService.getOne(new QueryWrapper<AgentPluginMapping>()
+                                .eq("agent_id", agentId).eq("plugin_id", DyclawKnowledgeConfig.PLUGIN_ID))
+                        : null;
         agentPluginMappingService.deleteByAgentId(agentId);
         if (functions == null || functions.isEmpty()) {
             return;
@@ -615,7 +623,13 @@ public class AgentSnapshotServiceImpl extends BaseServiceImpl<AgentSnapshotDao, 
             AgentPluginMapping mapping = new AgentPluginMapping();
             mapping.setAgentId(agentId);
             mapping.setPluginId(info.getPluginId());
-            mapping.setParamInfo(JsonUtils.toJsonString(info.getParamInfo()));
+            Map<String, Object> params = info.getParamInfo();
+            if (DyclawKnowledgeConfig.PLUGIN_ID.equals(info.getPluginId())) {
+                params = DyclawKnowledgeConfig.publicParams(params);
+                mapping.setDyclawPasswordCiphertext(DyclawKnowledgeConfig.reusablePassword(agentId, params,
+                        previousDyclaw));
+            }
+            mapping.setParamInfo(JsonUtils.toJsonString(params));
             return mapping;
         }).toList();
         agentPluginMappingService.saveBatch(mappings, IRepository.DEFAULT_BATCH_SIZE);

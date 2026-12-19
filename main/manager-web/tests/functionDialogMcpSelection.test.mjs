@@ -31,6 +31,33 @@ function openDrawer(tools, disabled) {
 }
 
 describe('MCP tool selection', () => {
+  it('isolates DYCLAW fields, clears cancelled passwords and emits confirmed passwords separately', async () => {
+    const drawer = openDrawer([], []);
+    const plugin = {
+      id: 'SYSTEM_PLUGIN_DYCLAW_KNOWLEDGE', name: 'DYCLAW', params: { url: '' },
+      fieldsMeta: [{ key: 'url', label: 'URL', type: 'string' }, { key: 'password', label: '密码', type: 'password' }],
+    };
+    await drawer.setProps({ allFunctions: [plugin], functions: [{ ...plugin, params: { url: 'https://first.invalid' } }], value: true });
+    const password = () => drawer.get('input[type="password"]');
+    await vi.waitFor(() => expect(password().element.value).toBe(''));
+    await drawer.get('.param-form input[type="text"]').setValue('https://edited.invalid');
+    await password().setValue('cancelled-secret');
+    drawer.vm.closeDialog();
+    expect(drawer.emitted('update-functions')).toBeUndefined();
+    expect(drawer.vm.dyclawPasswordDraft).toBe('');
+    expect(plugin.params.url).toBe('');
+    await drawer.setProps({ value: false });
+    await drawer.setProps({ agentId: 'second', functions: [{ ...plugin, params: { url: 'https://second.invalid' } }], value: true });
+    await vi.waitFor(() => expect(password().element.value).toBe(''));
+    expect(drawer.get('.param-form input[type="text"]').element.value).toBe('https://second.invalid');
+    await password().setValue('second-secret');
+    drawer.vm.saveSelection();
+    expect(drawer.emitted('update-functions')[0][1]).toBe('second-secret');
+    expect(drawer.emitted('update-functions')[0][0][0].params).toEqual({ url: 'https://second.invalid' });
+    expect(drawer.vm.dyclawPasswordDraft).toBe('');
+    drawer.destroy();
+  });
+
   it('keeps discoveries on tab switches but refreshes explicitly and on a new drawer visit', async () => {
     vi.clearAllMocks();
     const drawer = openDrawer([], []);

@@ -50,6 +50,7 @@ import xiaozhi.modules.agent.service.AgentService;
 import xiaozhi.modules.agent.service.AgentSnapshotService;
 import xiaozhi.modules.agent.service.AgentTagService;
 import xiaozhi.modules.agent.service.AgentTemplateService;
+import xiaozhi.modules.agent.service.DyclawKnowledgeConfig;
 import xiaozhi.modules.agent.vo.AgentInfoVO;
 import xiaozhi.modules.correctword.service.CorrectWordFileService;
 import xiaozhi.modules.device.entity.DeviceEntity;
@@ -473,8 +474,13 @@ public class AgentServiceImpl extends BaseServiceImpl<AgentDao, AgentEntity> imp
                 AgentPluginMapping m = new AgentPluginMapping();
                 m.setAgentId(agentId);
                 m.setPluginId(info.getPluginId());
-                m.setParamInfo(JsonUtils.toJsonString(info.getParamInfo()));
                 AgentPluginMapping old = existMap.get(info.getPluginId());
+                if (DyclawKnowledgeConfig.PLUGIN_ID.equals(info.getPluginId())) {
+                    DyclawKnowledgeConfig.fromEnvironment().prepareSave(m, old, info.getParamInfo(),
+                            info.getDyclawPassword());
+                } else {
+                    m.setParamInfo(JsonUtils.toJsonString(info.getParamInfo()));
+                }
                 if (old != null) {
                     // 已存在，设置id表示更新
                     m.setId(old.getId());
