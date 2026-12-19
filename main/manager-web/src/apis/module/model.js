@@ -22,6 +22,25 @@ function retryCallbackRequest(retry, retryCount, onTerminalFailure, error, retry
 }
 
 export default {
+  testModel(modelType, id, input, callback, onFailure) {
+    RequestService.sendRequest()
+      .url(`${getServiceUrl()}/models/${modelType}/${id}/test`)
+      .method('POST')
+      .timeout(75000)
+      .data(input || {})
+      .success((res) => {
+        RequestService.clearRequestTime();
+        callback(res);
+      })
+      .fail((error) => {
+        RequestService.clearRequestTime();
+        if (onFailure) onFailure(error.data || error);
+      })
+      .networkFail((error) => {
+        RequestService.clearRequestTime();
+        if (onFailure) onFailure(error);
+      }).send();
+  },
   // 获取模型配置列表
   getModelList(params, callback) {
     const queryParams = new URLSearchParams({

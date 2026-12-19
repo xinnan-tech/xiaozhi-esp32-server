@@ -27,6 +27,10 @@ export default {
   'header.changePassword': 'Change Password',
   'header.logout': 'Logout',
   'header.searchPlaceholder': 'Name, tag or MAC search',
+  'header.integration': 'Integrations',
+  'header.todoConfig': 'Todo Configuration',
+  'header.dyclawConfig': 'DYCLAW',
+  'integration.placeholder': 'Configuration features will be added in a later update',
 
   // McpToolCallDialog component text
   'mcpToolCall.title': 'Tool Call',

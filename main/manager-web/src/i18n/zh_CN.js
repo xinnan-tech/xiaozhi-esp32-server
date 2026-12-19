@@ -27,6 +27,10 @@ export default {
   'header.changePassword': '修改密码',
   'header.logout': '退出登录',
   'header.searchPlaceholder': '名称、标签或mac搜索',
+  'header.integration': '能力接入',
+  'header.todoConfig': '待办配置',
+  'header.dyclawConfig': 'DYCLAW',
+  'integration.placeholder': '配置功能将在后续版本中接入',
 
   // McpToolCallDialog组件文本
   'mcpToolCall.title': '工具调用',

@@ -40,13 +40,15 @@ class SimpleHttpServer:
             port = int(server_config.get("http_port", 8003))
 
             if port:
-                app = web.Application()
+                app = web.Application(client_max_size=8 * 1024 * 1024)
 
                 if read_config_from_api:
                     from core.api.shared_mcp_handler import SharedMcpHandler
+                    from core.api.model_test_handler import ModelTestHandler
 
                     app.router.add_get('/internal/shared-mcp/catalog', SharedMcpHandler(self.config).get,
                                        allow_head=False)
+                    app.router.add_post('/internal/models/test', ModelTestHandler(self.config).post)
                 else:
                     # 如果没有开启智控台，只是单模块运行，就需要再添加简单OTA接口，用于下发websocket接口
                     app.add_routes(

@@ -30,6 +30,7 @@ import xiaozhi.modules.agent.entity.AgentVoicePrintEntity;
 import xiaozhi.modules.agent.service.AgentContextProviderService;
 import xiaozhi.modules.agent.service.AgentMcpAccessPointService;
 import xiaozhi.modules.agent.service.AgentPluginMappingService;
+import xiaozhi.modules.agent.service.DyclawKnowledgeConfig;
 import xiaozhi.modules.agent.service.AgentService;
 import xiaozhi.modules.agent.service.AgentTemplateService;
 import xiaozhi.modules.correctword.service.CorrectWordFileService;
@@ -198,7 +199,10 @@ public class ConfigServiceImpl implements ConfigService {
             if (pluginMappings != null && !pluginMappings.isEmpty()) {
                 Map<String, Object> pluginParams = new HashMap<>();
                 for (AgentPluginMapping pluginMapping : pluginMappings) {
-                    pluginParams.put(pluginMapping.getProviderCode(), pluginMapping.getParamInfo());
+                    String params = DyclawKnowledgeConfig.PLUGIN_ID.equals(pluginMapping.getPluginId())
+                            ? JsonUtils.toJsonString(DyclawKnowledgeConfig.fromEnvironment().runtimeParams(pluginMapping))
+                            : pluginMapping.getParamInfo();
+                    pluginParams.put(pluginMapping.getProviderCode(), params);
                 }
                 result.put("plugins", pluginParams);
             }

@@ -40,3 +40,29 @@ it('submits the confirmed shared draft only when changed; success acknowledges t
   component.watch['$route.query.agentId'].call(vm, 'b');
   expect(vm.reloadAgentPage).toHaveBeenCalledWith('b', { closeEditors: true });
 });
+
+it('keeps a confirmed DYCLAW password when later drawer edits are cancelled or change only the session', () => {
+  const put = vi.fn();
+  const deps = { Api: { agent: { updateAgentConfig: put } }, HeaderBar: {}, FunctionDialog: {},
+    ContextProviderDialog: {}, TtsAdvancedSettings: {}, AgentSnapshotDialog: {}, VersionFooter: {} };
+  const script = parseComponent(source).script.content.replace(/^import .*$/gm, '').replace('export default', 'return');
+  const { methods } = new Function(...Object.keys(deps), script)(...Object.values(deps));
+  const plugin = { id: 'SYSTEM_PLUGIN_DYCLAW_KNOWLEDGE', params: { url: 'https://example.invalid', username: 'test-user', knowledge_session_id: 'original-session' } };
+  const vm = { ...methods, loadedAgentId: 'a', form: { model: {} }, $route: { query: { agentId: 'a' } },
+    originalTagNames: [], dynamicTags: [], currentFunctions: [plugin], originalFunctions: [plugin],
+    mcpEndpointDisabledTools: [], originalMcpEndpointDisabledTools: [], mcpServerDisabledTools: null, dyclawPasswordDraft: 'pending-password' };
+
+  vm.handleDialogClosed(false);
+  expect(vm.dyclawPasswordDraft).toBe('pending-password');
+  const updatedParams = { ...plugin.params, knowledge_session_id: 'new-session' };
+  vm.handleUpdateFunctions([{ ...plugin, params: updatedParams }]);
+  vm.handleDialogClosed(true);
+  vm.saveConfig();
+  expect(put.mock.calls[0][1].functions).toEqual([{ pluginId: plugin.id, paramInfo: updatedParams, dyclawPassword: 'pending-password' }]);
+
+  vm.handleUpdateFunctions([{ ...plugin, params: { ...updatedParams, username: 'other-user' } }]);
+  expect(vm.dyclawPasswordDraft).toBe('');
+  vm.dyclawPasswordDraft = 'replacement-password';
+  vm.handleUpdateFunctions([]);
+  expect(vm.dyclawPasswordDraft).toBe('');
+});

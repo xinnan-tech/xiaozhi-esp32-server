@@ -155,9 +155,11 @@
               <el-table-column
                 :label="$t('modelConfig.action')"
                 align="center"
-                width="210px"
+                width="270px"
               >
                 <template slot-scope="scope">
+                  <el-button v-if="['vad', 'asr', 'llm', 'tts', 'intent'].includes(activeTab)" type="text" size="mini"
+                    :disabled="testingModelId !== ''" :loading="testingModelId === scope.row.id" @click="openModelTest(scope.row)">测试</el-button>
                   <el-button
                     type="text"
                     size="mini"
@@ -235,6 +237,33 @@
         :visible.sync="addDialogVisible"
         @confirm="handleAddConfirm"
       />
+      <el-dialog title="模型测试" :visible.sync="testDialogVisible" width="560px" @closed="clearTestResult">
+        <el-form label-width="90px">
+          <div v-if="testModelType === 'intent' && testIntentMode !== 'nointent'" class="test-hint">
+            使用知识库查询和天气工具样例，只预览意图和参数，不执行工具。
+          </div>
+          <el-form-item v-if="testNeedsLlm" label="测试模型">
+            <el-select v-model="testLlmId" filterable :loading="testLlmLoading" placeholder="请选择大语言模型">
+              <el-option v-for="llm in testLlmOptions" :key="llm.id" :label="llm.modelName" :value="llm.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item v-if="testUsesText" :label="testModelType === 'tts' ? '试听文本' : '测试语句'">
+            <el-input v-model="testText" type="textarea" :rows="4" maxlength="2000" show-word-limit
+              :placeholder="testModelType === 'tts' ? '请输入要合成的文本' : '请输入测试语句'" />
+          </el-form-item>
+          <el-form-item v-if="['vad', 'asr'].includes(testModelType)" label="测试音频">
+            <input ref="testAudioInput" type="file" accept="audio/*,.wav,.mp3,.m4a,.webm,.ogg" @change="handleTestAudioChange" />
+            <div class="test-hint">支持 WAV、MP3、M4A、WebM 等格式，最大5MB。</div>
+          </el-form-item>
+          <el-alert v-if="testResult" :title="testResultTitle" :description="testResultDescription" :type="testResultType" :closable="false" show-icon />
+          <pre v-if="testToolCalls.length" style="white-space: pre-wrap; overflow-wrap: anywhere">{{ JSON.stringify(testToolCalls, null, 2) }}</pre>
+          <audio v-if="testAudioUrl" :src="testAudioUrl" controls class="test-audio-player" />
+        </el-form>
+        <span slot="footer">
+          <el-button @click="testDialogVisible = false">关闭</el-button>
+          <el-button type="primary" :loading="testingModelId !== ''" @click="runModelTest">开始测试</el-button>
+        </span>
+      </el-dialog>
     </div>
     <el-footer>
       <version-footer />
@@ -271,6 +300,17 @@ export default {
       isAllSelected: false,
       loading: false,
       selectedModelConfig: {},
+      testDialogVisible: false,
+      testModel: null,
+      testModelType: '',
+      testText: '',
+      testAudio: '',
+      testLlmId: '',
+      testLlmOptions: [],
+      testLlmLoading: false,
+      testResult: null,
+      testAudioUrl: '',
+      testingModelId: '',
     };
   },
 
@@ -291,6 +331,27 @@ export default {
   },
 
   computed: {
+    testUsesText() { return ['llm', 'tts', 'intent'].includes(this.testModelType); },
+    testIntentMode() { return this.testModel?.configJson?.type; },
+    testNeedsLlm() {
+      return this.testModelType === 'intent' && this.testIntentMode !== 'nointent' &&
+        !(this.testIntentMode === 'intent_llm' && this.testModel?.configJson?.llm?.trim());
+    },
+    testToolCalls() { return this.testResult?.data?.toolCalls || []; },
+    testResultType() { return this.testResult && this.testResult.success ? 'success' : 'error'; },
+    testResultTitle() {
+      if (!this.testResult) return '';
+      if (!this.testResult.success) return this.testResult.message;
+      const data = this.testResult.data || {};
+      if (this.testModelType === 'vad') return data.speechDetected ? '检测到语音活动' : '未检测到语音活动';
+      return data.text || '测试成功';
+    },
+    testResultDescription() {
+      if (!this.testResult || !this.testResult.success) return '';
+      const data = this.testResult.data || {};
+      if (this.testModelType === 'vad') return `语音帧 ${data.speechFrames}/${data.totalFrames}，耗时 ${data.elapsedMs} ms`;
+      return `耗时 ${data.elapsedMs} ms`;
+    },
     modelTypeText() {
       return (
         this.$t("modelConfig." + this.activeTab) || this.$t("modelConfig.modelConfig")
@@ -299,6 +360,89 @@ export default {
   },
 
   methods: {
+    openModelTest(model) {
+      this.clearTestResult();
+      this.testModel = model;
+      this.testModelType = this.activeTab;
+      this.testText = this.activeTab === 'tts' ? '你好，这是语音合成测试。' : '';
+      this.testAudio = '';
+      this.testLlmId = '';
+      this.testLlmOptions = [];
+      this.testLlmLoading = false;
+      this.testResult = null;
+      this.testDialogVisible = true;
+      if (this.testNeedsLlm) {
+        this.testLlmLoading = true;
+        const failed = () => {
+          if (this.testModel !== model || !this.testDialogVisible) return;
+          this.testLlmLoading = false;
+          this.testResult = { success: false, message: '无法获取大语言模型列表，请重新打开测试' };
+        };
+        Api.model.getModelNames('LLM', '', ({ data }) => {
+          if (this.testModel !== model || !this.testDialogVisible) return;
+          if (data.code !== 0) return failed();
+          this.testLlmLoading = false;
+          this.testLlmOptions = data.data || [];
+        }, failed);
+      }
+    },
+    handleTestAudioChange(event) {
+      const file = event.target.files && event.target.files[0];
+      this.testAudio = '';
+      this.testResult = null;
+      if (!file) return;
+      if (file.size > 5 * 1024 * 1024) {
+        this.$message.error('音频文件不能超过5MB');
+        event.target.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => { this.testAudio = String(reader.result).split(',')[1] || ''; };
+      reader.readAsDataURL(file);
+    },
+    runModelTest() {
+      if (!this.testModel || this.testingModelId) return;
+      const input = this.testUsesText ? { text: this.testText } : { audio: this.testAudio };
+      if (this.testUsesText && !this.testText.trim()) {
+        this.$message.warning('请先输入测试文本');
+        return;
+      }
+      if (['vad', 'asr'].includes(this.testModelType) && !this.testAudio) {
+        this.$message.warning('请先选择测试音频');
+        return;
+      }
+      if (this.testNeedsLlm) {
+        if (!this.testLlmId) {
+          this.$message.warning('请选择测试大语言模型');
+          return;
+        }
+        input.llmId = this.testLlmId;
+      }
+      this.clearTestResult();
+      this.testingModelId = this.testModel.id;
+      Api.model.testModel(this.testModelType, this.testModel.id, input, ({ data }) => {
+        this.testingModelId = '';
+        if (data.code !== 0) {
+          this.testResult = { success: false, message: data.msg || '模型测试失败' };
+          return;
+        }
+        this.testResult = { success: true, data: data.data };
+        if (data.data.audio) {
+          const format = data.data.audioType || 'wav';
+          const mime = format === 'mp3' ? 'audio/mpeg' : `audio/${format}`;
+          const bytes = Uint8Array.from(atob(data.data.audio), char => char.charCodeAt(0));
+          this.testAudioUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+        }
+      }, (error) => {
+        this.testingModelId = '';
+        this.testResult = { success: false, message: error.msg || error.message || '模型测试失败' };
+      });
+    },
+    clearTestResult() {
+      if (this.testAudioUrl) URL.revokeObjectURL(this.testAudioUrl);
+      this.testAudioUrl = '';
+      this.testResult = null;
+    },
     // 更新选择列表头翻译文本
     updateSelectionHeaderText() {
       const thElement = document.querySelector(`.el-table__header th:nth-child(1) .cell`);
@@ -696,6 +840,18 @@ export default {
 
 .search-input {
   width: 240px;
+}
+
+.test-hint {
+  margin-top: 8px;
+  color: #909399;
+  font-size: 12px;
+}
+
+.test-audio-player {
+  display: block;
+  width: 100%;
+  margin-top: 16px;
 }
 
 .btn-search {

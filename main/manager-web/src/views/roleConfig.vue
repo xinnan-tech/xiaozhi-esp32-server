@@ -564,6 +564,7 @@ export default {
       currentFunctions: [],
       currentContextProviders: [],
       allFunctions: [],
+      dyclawPasswordDraft: '',
       originalFunctions: [],
       // MCP接入点禁用工具（原始名）：current 为编辑草稿，original 为已保存基线
       mcpEndpointDisabledTools: [],
@@ -664,6 +665,8 @@ export default {
           return {
             pluginId: item.id,
             paramInfo: this.normalizeFunctionParams(item.params),
+            ...(item.id === 'SYSTEM_PLUGIN_DYCLAW_KNOWLEDGE' && this.dyclawPasswordDraft
+              ? { dyclawPassword: this.dyclawPasswordDraft } : {}),
           };
         }),
         contextProviders: this.currentContextProviders,
@@ -715,6 +718,7 @@ export default {
         if (data.code === 0) {
           const afterSave = () => {
             if (this.$route.query.agentId !== agentId) return;
+            this.dyclawPasswordDraft = '';
             if (configData.mcpServerDisabledTools) this.originalMcpServerDisabledTools = sharedPolicy;
             if (tagsChanged) {
               this.originalTagNames = [...tagNames];
@@ -763,6 +767,7 @@ export default {
       const requestSeq = ++this.agentReloadSeq;
       this.agentReloading = true;
       if (options.closeEditors) {
+        this.dyclawPasswordDraft = '';
         this.showSnapshotDialog = false;
         this.showFunctionDialog = false;
         this.showContextProviderDialog = false;
@@ -863,6 +868,7 @@ export default {
           };
           this.fetchVoiceOptions("");
           this.dynamicTags = [];
+          this.dyclawPasswordDraft = '';
           this.currentFunctions = [];
           this.$message.success({
             message: i18n.t("roleConfig.resetSuccess"),
@@ -1058,6 +1064,7 @@ export default {
             this.currentContextProviders = agentData.contextProviders || [];
             this.mcpEndpointDisabledTools = [...(agentData.mcpEndpointDisabledTools || [])];
             this.originalMcpEndpointDisabledTools = [...this.mcpEndpointDisabledTools];
+            this.dyclawPasswordDraft = '';
             this.currentFunctions = this.buildCurrentFunctions(agentData.functions || []);
             this.originalFunctions = JSON.parse(JSON.stringify(this.currentFunctions));
             this.loadedAgentId = agentId;
@@ -1474,7 +1481,7 @@ export default {
             this.allFunctions = (data.data || []).map((item) => {
               const fieldsMeta = this.parsePluginFields(item.fields);
               const params = fieldsMeta.reduce((result, field) => {
-                if (field?.key) {
+                if (field?.key && field.type !== 'password') {
                   result[field.key] = field.default;
                 }
                 return result;
@@ -1533,7 +1540,15 @@ export default {
     handleUpdateContext(providers) {
       this.currentContextProviders = providers;
     },
-    handleUpdateFunctions(selected) {
+    handleUpdateFunctions(selected, passwordDraft = '') {
+      const previous = this.currentFunctions.find(item => item.id === 'SYSTEM_PLUGIN_DYCLAW_KNOWLEDGE');
+      const next = selected.find(item => item.id === 'SYSTEM_PLUGIN_DYCLAW_KNOWLEDGE');
+      const sameAccount = next && previous && ['url', 'username'].every(
+        key => (next.params[key] || '').trim() === (previous.params[key] || '').trim()
+      );
+      this.dyclawPasswordDraft = next
+        ? (passwordDraft.trim() ? passwordDraft : (sameAccount ? this.dyclawPasswordDraft : ''))
+        : '';
       this.currentFunctions = selected;
     },
     handleUpdateMcpDisabledTools(list) {

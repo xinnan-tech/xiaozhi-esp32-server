@@ -31,7 +31,8 @@ class IntentProvider(IntentProviderBase):
         self.CacheType = CacheType
         self.history_count = 4  # 默认使用最近4条对话记录
 
-    def get_intent_system_prompt(self, functions_list: str) -> str:
+    @staticmethod
+    def get_intent_system_prompt(functions_list: List[Dict]) -> str:
         """
         根据配置的意图选项和可用函数动态生成系统提示词
         Args:
