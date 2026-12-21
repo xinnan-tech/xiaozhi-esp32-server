@@ -152,7 +152,8 @@ class TTSProvider(TTSProviderBase):
             segment_text = textUtils.get_string_no_punctuation_or_emoji(remaining_text)
             if segment_text:
                 self.to_tts_single_stream(segment_text, is_last)
-                self.processed_chars += len(full_text)
+                # 本次只消费了 remaining_text，游标推进到已缓冲文本末尾
+                self.processed_chars += len(remaining_text)
             else:
                 self._process_before_stop_play_files(turn_id)
         else:

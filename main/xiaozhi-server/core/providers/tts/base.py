@@ -706,7 +706,8 @@ class TTSProviderBase(ABC):
             segment_text = textUtils.get_string_no_punctuation_or_emoji(remaining_text)
             if segment_text:
                 self.to_tts_stream(segment_text, opus_handler=opus_handler)
-                self.processed_chars += len(full_text)
+                # 本次只消费了 remaining_text，游标推进到已缓冲文本末尾
+                self.processed_chars += len(remaining_text)
                 return True
         return False
 
