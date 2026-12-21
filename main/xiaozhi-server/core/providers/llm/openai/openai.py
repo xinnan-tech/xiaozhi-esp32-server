@@ -3,6 +3,7 @@ import openai
 from openai.types import CompletionUsage
 from config.logger import setup_logging
 from core.utils.util import check_model_key
+from core.utils.textUtils import ThinkTagFilter, iter_answer_text
 from core.providers.llm.base import LLMProviderBase
 from urllib.parse import urlparse
 
@@ -23,46 +24,6 @@ THINKING_DISABLED_DOMAINS = {
 THINKING_DISABLED_MODEL_EXCLUSIONS = {
     "modelarts-maas.com": ("glm-5.3",),
 }
-
-
-def iter_answer_text(contents):
-    """从流式响应里挑出正文，丢掉 ``<think>...</think>`` 中的推理内容。
-
-    服务端有时把整段思考块放进同一个 chunk（``<think>推理</think>正文``），
-    有时又拆成多个 chunk。原来的写法先按 ``<think>`` 截断，截断后的
-    content 里已经没有 ``</think>`` 了，于是「正在思考」这个状态永远
-    退不出去 —— 整段回复连同后面的 chunk 全被丢掉，设备一句话都不说。
-
-    这里按标签出现的顺序扫一遍，跨 chunk 的状态用 in_think 记住：
-    - ``<think>`` 之前的文本是正文，照常输出
-    - ``<think>`` 和 ``</think>`` 之间是推理内容，丢掉
-    - ``</think>`` 之后的文本又是正文，照常输出
-    """
-    in_think = False
-    for content in contents:
-        if not content:
-            continue
-        while content:
-            if in_think:
-                # 还在思考块里，等 </think> 出现；这之前的内容都是推理过程
-                if "</think>" not in content:
-                    content = ""
-                    break
-                _, _, content = content.partition("</think>")
-                in_think = False
-                continue
-            if "<think>" in content:
-                before, _, content = content.partition("<think>")
-                if before:
-                    yield before
-                in_think = True
-                continue
-            if "</think>" in content:
-                # 没有开标签只有闭标签：从闭标签之后开始算正文
-                _, _, content = content.partition("</think>")
-                continue
-            yield content
-            content = ""
 
 
 class LLMProvider(LLMProviderBase):
@@ -250,6 +211,7 @@ class LLMProvider(LLMProviderBase):
 
         stream = self.client.chat.completions.create(**request_params)
 
+        tag_filter = ThinkTagFilter()
         try:
             for chunk in stream:
                 if cancel_check():
@@ -258,6 +220,8 @@ class LLMProvider(LLMProviderBase):
                     delta = chunk.choices[0].delta
                     content = getattr(delta, "content", "")
                     tool_calls = getattr(delta, "tool_calls", None)
+                    if content:
+                        content = "".join(tag_filter.feed(content))
                     yield content, tool_calls
                 elif isinstance(getattr(chunk, "usage", None), CompletionUsage):
                     usage_info = getattr(chunk, "usage", None)
@@ -266,5 +230,10 @@ class LLMProvider(LLMProviderBase):
                         f"输出 {getattr(usage_info, 'completion_tokens', '未知')}，"
                         f"共计 {getattr(usage_info, 'total_tokens', '未知')}"
                     )
+            else:
+                # 流正常读完：吐出过滤器暂存的正文尾部
+                pending = "".join(tag_filter.flush())
+                if pending:
+                    yield pending, None
         finally:
             stream.close()
