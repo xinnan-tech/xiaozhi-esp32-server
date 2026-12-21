@@ -1,11 +1,4 @@
-"""TTS 分句游标不能越过已缓冲文本长度，否则下一段文本的开头会被整段跳过。
-
-背景：`_process_remaining_text_stream` 消费掉最后一段（无句末标点的尾段）后，
-游标 `processed_chars` 本应正好落在全文末尾。旧实现累加的是 `len(full_text)`
-而不是本次实际消费的 `len(remaining_text)`，游标被推到全文长度之外；
-随后 `_get_segment_text` 用 `full_text[self.processed_chars:]` 取下一段文本，
-开头几个字就被整段跳掉，设备侧表现为「这句播报少了开头」。
-"""
+"""flush 尾段后 processed_chars 必须停在已缓冲文本末尾，否则下一段开头会被跳过。"""
 import pytest
 
 from core.providers.tts.base import TTSProviderBase
@@ -98,8 +91,7 @@ def test_single_stream_providers_use_the_same_cursor_semantics(module_name):
     tts._process_before_stop_play_files = lambda: None
 
     tts.tts_text_buff.append("第一句结束了。")
-    # 先让 _get_segment_text 消费掉第一句，游标才会大于 0；
-    # 否则 full_text 与 remaining_text 等长，两种写法结果相同、测不出越界
+    # 先切掉第一句让游标 > 0，否则两种写法结果相同、测不出越界
     assert tts._get_segment_text() == "第一句结束了"
 
     tts.tts_text_buff.append("这是没有标点的末段")
@@ -108,8 +100,7 @@ def test_single_stream_providers_use_the_same_cursor_semantics(module_name):
     assert tts.spoken == ["这是没有标点的末段"]
     assert tts.processed_chars == len("".join(tts.tts_text_buff))
 
-    # 下一段文本到达：游标仍停在已消费处，新文本未被跳过
+    # 下一段文本到达，开头不能丢
     tts.tts_text_buff.append("下一句应该完整播报。")
     assert tts.processed_chars == len("第一句结束了。这是没有标点的末段")
-    # 且新文本的开头不能丢
     assert tts._get_segment_text() == "下一句应该完整播报"
