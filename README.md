@@ -291,9 +291,9 @@ Websocket接口地址: wss://2662r3426b.vicp.fun/xiaozhi/v1/
 | ASR 语音识别 | 流式语音识别，支持多语言识别和语音处理 | 本地使用：FunASR、SherpaASR、SherpaParaformerASR、VoskASR<br>接口调用：FunASRServer、火山引擎、科大讯飞、腾讯云、阿里云及百炼、百度云、OpenAI ASR、GroqASR、Qwen3ASRFlash | FunASR、SherpaASR、SherpaParaformerASR、VoskASR、FunASRServer |
 | Voiceprint 声纹识别 | 多用户声纹注册、管理和识别；与ASR并行处理，实时识别说话人身份并传递给LLM进行个性化回应 | voiceprint-api（基于 3D-Speaker） | voiceprint-api |
 | Memory 记忆存储 | 具备记忆总结功能 | mem0ai（接口调用，1000次/月额度）、[powermem](./docs/powermem-integration.md)（本地总结，OceanBase开源，支持智能检索）、mem_local_short（本地总结）、nomem（无记忆模式）、mem_report_only（只上报聊天记录，不做记忆总结，仅智控台模式） | mem_local_short、nomem、mem_report_only |
-| Intent 意图识别 | 外挂的大模型意图识别、大模型自主函数调用，提供插件化意图处理机制 | intent_llm（通过大模型识别意图，通用性强）、function_call（通过大模型函数调用完成意图，速度快，效果好）、nointent（不进行意图识别，直接返回对话结果） | - |
-| RAG 检索增强生成 | 让大模型判断需要调度知识库后再回答，提供更准确的对话回复 | ragflow（根据切片、分词消耗的token收费） | - |
-| Tool Call 工具调用 | 拓展设备与服务端的工具能力 | 客户端IOT协议、客户端MCP协议、服务端MCP协议、MCP接入点协议、自定义工具函数 | - |
+| Intent 意图识别 | 外挂的大模型意图识别、大模型自主函数调用，提供插件化意图处理机制 | intent_llm（通过大模型识别意图，通用性强）、function_call（通过大模型函数调用完成意图，速度快，效果好）、nointent（不进行意图识别，直接返回对话结果） | 选用的LLM免费即免费 |
+| RAG 检索增强生成 | 让大模型判断需要调度知识库后再回答，提供更准确的对话回复 | ragflow（根据切片、分词消耗的token收费） | 选用的LLM和向量模型免费即免费 |
+| Tool Call 工具调用 | 拓展设备与服务端的工具能力 | 客户端IOT协议、客户端MCP协议、服务端MCP协议、MCP接入点协议、自定义工具函数 | 选用的LLM免费即免费 |
 
 实际上，任何支持 OpenAI 接口调用的 LLM / VLLM 均可接入使用。
 ---
