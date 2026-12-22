@@ -159,7 +159,7 @@ Quer ver os efeitos de uso? Clique nos vídeos abaixo 🎥
 
 ---
 
-## Documentação de Implantação 📦
+## Documentação de Implantação
 
 ![Banners](../images/banner2.png)
 
@@ -219,6 +219,8 @@ Este projeto fornece as seguintes ferramentas de teste para ajudá-lo a verifica
 ## Diagrama de Fluxo de Dados 🔀
 ![Diagrama de Fluxo de Dados](../images/deploy2.png)
 
+---
+
 ## Ecossistema do Produto 👬
 Xiaozhi é um ecossistema. Ao utilizar este produto, você também pode conferir outros [projetos excelentes](https://github.com/78/xiaozhi-esp32/blob/main/README_zh.md#%E7%9B%B8%E5%85%B3%E5%BC%80%E6%BA%90%E9%A1%B9%E7%9B%AE) neste ecossistema, a seguir estão alguns componentes/projetos comumente usados neste projeto, que podem ser combinados conforme sua escolha.
 
@@ -272,23 +274,25 @@ Xiaozhi é um ecossistema. Ao utilizar este produto, você também pode conferir
     </tr>
   </tbody>
 </table>
+
 ---
 
 ## Lista de Componentes 📋
 
 | Componente / Função | Descrição da Função | Plataformas Suportadas | Plataformas Gratuitas |
 |:---|:---|:---|:---|
-| LLM Modelos de Linguagem | Diálogo inteligente | Interface OpenAI: Alibaba Bailian, Volcano Engine, DeepSeek, Zhipu, LM Studio<br>Outras interfaces: aplicação Alibaba Bailian, Gemini, Ollama, Dify, FastGPT, Coze, Xinference, HomeAssistant | Zhipu, Gemini |
+| LLM Modelos de Linguagem | Diálogo inteligente | Interface OpenAI: Alibaba Bailian, Volcano Engine, DeepSeek, Zhipu, iFLYTEK, LM Studio<br>Outras interfaces: aplicação Alibaba Bailian, Gemini, Ollama, Dify, FastGPT, Coze, Xinference, HomeAssistant | Zhipu, Gemini, iFLYTEK |
 | VLLM Modelos de Visão | Interação multimodal | Interface OpenAI: Alibaba Bailian, Zhipu ChatGLMVLLM, iFLYTEK | Zhipu ChatGLMVLLM |
 | TTS Síntese de Voz | Síntese de voz em streaming | Chamadas via interface: EdgeTTS, iFLYTEK, Volcano Engine, Tencent Cloud, Alibaba Cloud e Bailian, CosyVoiceSiliconflow, TTS302AI, CozeCnTTS, CustomTTS, OpenAITTS, MinimaxTTS<br>Serviços locais: FishSpeech, GPT_SOVITS_V2, GPT_SOVITS_V3, IndexStreamTTS, PaddleSpeechTTS | EdgeTTS, CosyVoiceSiliconflow(parcial), IndexStreamTTS, PaddleSpeechTTS, FishSpeech, GPT_SOVITS_V2, GPT_SOVITS_V3 |
 | VAD Detecção de Atividade Vocal | Detecta o início e o fim da voz humana, distinguindo fala de silêncio | SileroVAD | SileroVAD |
 | ASR Reconhecimento de Fala | Reconhecimento de fala em streaming, suporta reconhecimento multilíngue e processamento de voz | Uso local: FunASR, SherpaASR, SherpaParaformerASR, VoskASR<br>Chamadas via interface: FunASRServer, Volcano Engine, iFLYTEK, Tencent Cloud, Alibaba Cloud e Bailian, Baidu Cloud, OpenAI ASR, GroqASR, Qwen3ASRFlash | FunASR, SherpaASR, SherpaParaformerASR, VoskASR, FunASRServer |
 | Reconhecimento de Impressão Vocal | Registro, gerenciamento e reconhecimento de impressão vocal de múltiplos usuários; processa em paralelo com o ASR, reconhece a identidade do falante em tempo real e repassa ao LLM para respostas personalizadas | voiceprint-api (baseado em 3D-Speaker) | voiceprint-api |
 | Armazenamento de Memória | Com funcionalidade de resumo de memória | mem0ai (chamadas via interface, cota de 1000 vezes/mês), [powermem](../powermem-integration.md) (resumo local, OceanBase de código aberto, suporta busca inteligente), mem_local_short (resumo local), nomem (modo sem memória), mem_report_only (apenas reporta o histórico de chat, sem resumo de memória, somente no modo Console de Controle Inteligente) | mem_local_short, nomem, mem_report_only |
-| Reconhecimento de Intenção | Reconhecimento de intenção por LLM externo e conectável, chamada de função autônoma do modelo de linguagem, fornece mecanismo de processamento de intenção baseado em plugins | intent_llm (reconhece intenção através de modelos de linguagem, forte generalização), function_call (completa a intenção através de chamada de função do modelo de linguagem, velocidade rápida, bom resultado), nointent (não realiza reconhecimento de intenção, retorna diretamente o resultado do diálogo) | / |
-| RAG Geração Aumentada por Recuperação | Permite que o LLM julgue se deve acionar a base de conhecimento antes de responder, fornecendo respostas de diálogo mais precisas | ragflow | ragflow |
-| Chamada de Ferramentas | Expande a capacidade de ferramentas dos dispositivos e do servidor | Protocolo IOT do cliente, protocolo MCP do cliente, protocolo MCP do servidor, protocolo de ponto de acesso MCP, funções de ferramentas personalizadas | / |
+| Reconhecimento de Intenção | Reconhecimento de intenção por LLM externo e conectável, chamada de função autônoma do modelo de linguagem, fornece mecanismo de processamento de intenção baseado em plugins | intent_llm (reconhece intenção através de modelos de linguagem, forte generalização), function_call (completa a intenção através de chamada de função do modelo de linguagem, velocidade rápida, bom resultado), nointent (não realiza reconhecimento de intenção, retorna diretamente o resultado do diálogo) | - |
+| RAG Geração Aumentada por Recuperação | Permite que o LLM julgue se deve acionar a base de conhecimento antes de responder, fornecendo respostas de diálogo mais precisas | ragflow (Cobrado com base nos tokens consumidos para fatiamento e segmentação de palavras) | - |
+| Chamada de Ferramentas | Expande a capacidade de ferramentas dos dispositivos e do servidor | Protocolo IOT do cliente, protocolo MCP do cliente, protocolo MCP do servidor, protocolo de ponto de acesso MCP, funções de ferramentas personalizadas | - |
 
+Na verdade, qualquer LLM / VLLM que suporte chamadas via interface OpenAI pode ser integrado e utilizado.
 ---
 
 ## Agradecimentos 🙏
@@ -302,6 +306,14 @@ Xiaozhi é um ecossistema. Ao utilizar este produto, você também pode conferir
 | <img src="../images/logo_huiyuan.png" width="160"> | [Huiyuan Design (汇远设计)](http://ui.kwd988.net/) | Agradecimentos à [Huiyuan Design](http://ui.kwd988.net/) por fornecer soluções visuais profissionais para este projeto, utilizando sua experiência prática de design atendendo mais de mil empresas para potencializar a experiência do usuário deste produto |
 | <img src="../images/logo_qinren.png" width="160"> | [Xi'an Qinren Information Technology (西安勤人信息科技)](https://www.029app.com/) | Agradecimentos à [Xi'an Qinren Information Technology](https://www.029app.com/) por aprofundar o sistema visual deste projeto, garantindo consistência e extensibilidade do estilo de design geral em aplicações de múltiplos cenários |
 | <img src="../images/logo_contributors.png" width="160"> | [Contribuidores de Código](https://github.com/xinnan-tech/xiaozhi-esp32-server/graphs/contributors) | Agradecimentos a [todos os contribuidores de código](https://github.com/xinnan-tech/xiaozhi-esp32-server/graphs/contributors), seus esforços tornaram o projeto mais robusto e poderoso. |
+
+---
+
+## Guia de Contribuição 🤝
+
+Se você é um desenvolvedor de software, aqui está uma [Carta Aberta aos Desenvolvedores](../contributor_open_letter.md). Seja bem-vindo a participar!
+
+---
 
 
 <a href="https://www.star-history.com/?repos=xinnan-tech%2Fxiaozhi-esp32-server&type=date&legend=top-left">

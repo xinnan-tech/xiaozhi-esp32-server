@@ -159,7 +159,7 @@ Este proyecto debe usarse junto con hardware ESP32. Si ya ha comprado hardware r
 
 ---
 
-## Documentación de despliegue 📦
+## Documentación de despliegue
 
 ![Banners](../images/banner2.png)
 
@@ -218,6 +218,8 @@ Este proyecto incluye las siguientes herramientas para comprobar el sistema y el
 ---
 ## Diagrama de flujo de datos 🔀
 ![Diagrama de flujo de datos](../images/deploy2.png)
+
+---
 
 ## Ecosistema del producto 👬
 Xiaozhi es un ecosistema. Al usar este producto, también puede ver otros [proyectos destacados](https://github.com/78/xiaozhi-esp32/blob/main/README_zh.md#%E7%9B%B8%E5%85%B3%E5%BC%80%E6%BA%90%E9%A1%B9%E7%9B%AE) de este ecosistema, a continuación se muestran algunos componentes o proyectos habituales de este proyecto, que puede combinar según le convenga.
@@ -279,17 +281,18 @@ Xiaozhi es un ecosistema. Al usar este producto, también puede ver otros [proye
 
 | Componente / Función | Descripción | Plataformas compatibles | Plataformas gratuitas |
 |:---|:---|:---|:---|
-| LLM, modelos de lenguaje | Diálogo inteligente | Interfaz OpenAI: Alibaba Bailian, Volcano Engine, DeepSeek, Zhipu, LM Studio<br>Otras interfaces: aplicación de Alibaba Bailian, Gemini, Ollama, Dify, FastGPT, Coze, Xinference, HomeAssistant | Zhipu, Gemini |
+| LLM, modelos de lenguaje | Diálogo inteligente | Interfaz OpenAI: Alibaba Bailian, Volcano Engine, DeepSeek, Zhipu, iFLYTEK, LM Studio<br>Otras interfaces: aplicación de Alibaba Bailian, Gemini, Ollama, Dify, FastGPT, Coze, Xinference, HomeAssistant | Zhipu, Gemini, iFLYTEK |
 | VLLM, modelos de visión | Interacción multimodal | Interfaz OpenAI: Alibaba Bailian, Zhipu ChatGLMVLLM, iFLYTEK | Zhipu ChatGLMVLLM |
 | TTS, síntesis de voz | Síntesis de voz en streaming | Llamadas por interfaz: EdgeTTS, iFLYTEK, Volcano Engine, Tencent Cloud, Alibaba Cloud y Bailian, CosyVoiceSiliconflow, TTS302AI, CozeCnTTS, CustomTTS, OpenAITTS, MinimaxTTS<br>Servicio local: FishSpeech, GPT_SOVITS_V2, GPT_SOVITS_V3, IndexStreamTTS, PaddleSpeechTTS | EdgeTTS, CosyVoiceSiliconflow (parcial), IndexStreamTTS, PaddleSpeechTTS, FishSpeech, GPT_SOVITS_V2, GPT_SOVITS_V3 |
 | VAD, detección de actividad de voz | Detecta el inicio y el fin de la voz humana, y distingue entre habla y silencio | SileroVAD | SileroVAD |
 | ASR, reconocimiento de voz | Reconocimiento de voz en streaming, con reconocimiento multilingüe y procesamiento de voz | Uso local: FunASR, SherpaASR, SherpaParaformerASR, VoskASR<br>Llamadas por interfaz: FunASRServer, Volcano Engine, iFLYTEK, Tencent Cloud, Alibaba Cloud y Bailian, Baidu Cloud, OpenAI ASR, GroqASR, Qwen3ASRFlash | FunASR, SherpaASR, SherpaParaformerASR, VoskASR, FunASRServer |
 | Voiceprint, huella de voz | Registro, gestión y reconocimiento de la huella de voz de varios usuarios; se procesa en paralelo con el ASR, identifica en tiempo real quién habla y se lo pasa al LLM para una respuesta personalizada | voiceprint-api (basado en 3D-Speaker) | voiceprint-api |
 | Memory, almacenamiento de memoria | Con función de resumen de la memoria | mem0ai (llamadas por interfaz, cuota de 1000 veces al mes), [powermem](../powermem-integration.md) (resumen local, OceanBase de código abierto, admite búsqueda inteligente), mem_local_short (resumen local), nomem (modo sin memoria), mem_report_only (solo informa el historial de chat, sin resumen de memoria, solo en el modo de consola inteligente) | mem_local_short, nomem, mem_report_only |
-| Intent, reconocimiento de intención | Reconocimiento de intención con un modelo de lenguaje (LLM) externo y conectable, y llamada autónoma a funciones del modelo, con un mecanismo de procesamiento de intenciones mediante plugins | intent_llm (reconoce la intención mediante el modelo de lenguaje (LLM); gran capacidad de generalización), function_call (completa la intención con llamadas a funciones del modelo; rápido y con buen resultado), nointent (no reconoce la intención y devuelve directamente el resultado del diálogo) | / |
-| RAG, generación aumentada por recuperación | Hace que el modelo decida si debe consultar la base de conocimiento antes de responder, para dar respuestas más precisas | ragflow | ragflow |
-| Tool Call, llamada a herramientas | Amplía la capacidad de herramientas de los dispositivos y del servidor | Protocolo IOT del cliente, protocolo MCP del cliente, protocolo MCP del servidor, protocolo de punto de acceso MCP y funciones de herramientas personalizadas | / |
+| Intent, reconocimiento de intención | Reconocimiento de intención con un modelo de lenguaje (LLM) externo y conectable, y llamada autónoma a funciones del modelo, con un mecanismo de procesamiento de intenciones mediante plugins | intent_llm (reconoce la intención mediante el modelo de lenguaje (LLM); gran capacidad de generalización), function_call (completa la intención con llamadas a funciones del modelo; rápido y con buen resultado), nointent (no reconoce la intención y devuelve directamente el resultado del diálogo) | - |
+| RAG, generación aumentada por recuperación | Hace que el modelo decida si debe consultar la base de conocimiento antes de responder, para dar respuestas más precisas | ragflow (Cobrado según los tokens consumidos en el troceado y la segmentación) | - |
+| Tool Call, llamada a herramientas | Amplía la capacidad de herramientas de los dispositivos y del servidor | Protocolo IOT del cliente, protocolo MCP del cliente, protocolo MCP del servidor, protocolo de punto de acceso MCP y funciones de herramientas personalizadas | - |
 
+En la práctica, se puede integrar cualquier LLM / VLLM que admita llamadas por la interfaz OpenAI.
 ---
 
 ## Agradecimientos 🙏
@@ -303,6 +306,14 @@ Xiaozhi es un ecosistema. Al usar este producto, también puede ver otros [proye
 | <img src="../images/logo_huiyuan.png" width="160"> | [Huiyuan Design (汇远设计)](http://ui.kwd988.net/) | Gracias a [Huiyuan Design](http://ui.kwd988.net/) por la solución visual de este proyecto, y por poner al servicio de la experiencia de uso la práctica de diseño acumulada con más de mil empresas |
 | <img src="../images/logo_qinren.png" width="160"> | [Xi'an Qinren Information Technology (西安勤人信息科技)](https://www.029app.com/) | Gracias a [Xi'an Qinren Information Technology](https://www.029app.com/) por profundizar el sistema visual de este proyecto y mantener un estilo coherente y ampliable en distintos escenarios |
 | <img src="../images/logo_contributors.png" width="160"> | [Quienes contribuyen código](https://github.com/xinnan-tech/xiaozhi-esp32-server/graphs/contributors) | Gracias a [todas las personas que contribuyen código](https://github.com/xinnan-tech/xiaozhi-esp32-server/graphs/contributors). Su trabajo hace el proyecto más sólido y más capaz. |
+
+---
+
+## Guía de contribución 🤝
+
+Si desarrolla software, aquí tiene una [carta abierta a quienes desarrollan](../contributor_open_letter.md). La invitación está hecha.
+
+---
 
 
 <a href="https://www.star-history.com/?repos=xinnan-tech%2Fxiaozhi-esp32-server&type=date&legend=top-left">

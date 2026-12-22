@@ -159,7 +159,7 @@ Want to see the usage effects? Click the videos below 🎥
 
 ---
 
-## Deployment Documentation 📦
+## Deployment Documentation
 
 ![Banners](../images/banner2.png)
 
@@ -219,6 +219,8 @@ This project provides the following testing tools to help you verify the system 
 ## Data Flow Diagram 🔀
 ![Data Flow Diagram](../images/deploy2.png)
 
+---
+
 ## Product Ecosystem 👬
 Xiaozhi is an ecosystem. When using this product, you can also check out other [excellent projects](https://github.com/78/xiaozhi-esp32/blob/main/README_zh.md#%E7%9B%B8%E5%85%B3%E5%BC%80%E6%BA%90%E9%A1%B9%E7%9B%AE) in this ecosystem, and the following are some components/projects commonly used by this project, which you can choose to use together.
 
@@ -272,23 +274,25 @@ Xiaozhi is an ecosystem. When using this product, you can also check out other [
     </tr>
   </tbody>
 </table>
+
 ---
 
 ## Component List 📋
 
 | Component / Function | Function Description | Supported Platforms | Free Platforms |
 |:---|:---|:---|:---|
-| LLM Language Models | Intelligent dialogue | OpenAI interface: Alibaba Bailian, Volcano Engine, DeepSeek, Zhipu, LM Studio<br>Other interfaces: Alibaba Bailian application, Gemini, Ollama, Dify, FastGPT, Coze, Xinference, HomeAssistant | Zhipu, Gemini |
+| LLM Language Models | Intelligent dialogue | OpenAI interface: Alibaba Bailian, Volcano Engine, DeepSeek, Zhipu, iFLYTEK, LM Studio<br>Other interfaces: Alibaba Bailian application, Gemini, Ollama, Dify, FastGPT, Coze, Xinference, HomeAssistant | Zhipu, Gemini, iFLYTEK |
 | VLLM Vision Models | Multimodal interaction | OpenAI interface: Alibaba Bailian, Zhipu ChatGLMVLLM, iFLYTEK | Zhipu ChatGLMVLLM |
 | TTS Speech Synthesis | Streaming speech synthesis | Interface calls: EdgeTTS, iFLYTEK, Volcano Engine, Tencent Cloud, Alibaba Cloud and Bailian, CosyVoiceSiliconflow, TTS302AI, CozeCnTTS, CustomTTS, OpenAITTS, MinimaxTTS<br>Local services: FishSpeech, GPT_SOVITS_V2, GPT_SOVITS_V3, IndexStreamTTS, PaddleSpeechTTS | EdgeTTS, CosyVoiceSiliconflow(partial), IndexStreamTTS, PaddleSpeechTTS, FishSpeech, GPT_SOVITS_V2, GPT_SOVITS_V3 |
 | VAD Voice Activity Detection | Detects the start and end of human voice, distinguishes speech from silence | SileroVAD | SileroVAD |
 | ASR Speech Recognition | Streaming speech recognition, supports multi-language recognition and voice processing | Local use: FunASR, SherpaASR, SherpaParaformerASR, VoskASR<br>Interface calls: FunASRServer, Volcano Engine, iFLYTEK, Tencent Cloud, Alibaba Cloud and Bailian, Baidu Cloud, OpenAI ASR, GroqASR, Qwen3ASRFlash | FunASR, SherpaASR, SherpaParaformerASR, VoskASR, FunASRServer |
 | Voiceprint Recognition | Supports multi-user voiceprint registration, management, and recognition, processes in parallel with ASR, real-time speaker identity recognition and passes to LLM for personalized responses | voiceprint-api (based on 3D-Speaker) | voiceprint-api |
 | Memory Storage | With memory summarization functionality | mem0ai (interface calls, 1000 times/month quota), [powermem](../powermem-integration.md) (local summarization, OceanBase open source, supports intelligent retrieval), mem_local_short (local summarization), nomem (no memory mode), mem_report_only (only reports chat records, no memory summarization, Smart Console mode only) | mem_local_short, nomem, mem_report_only |
-| Intent Recognition | Supports pluggable external LLM intent recognition and autonomous LLM function calling, provides plugin-based intent processing mechanism | intent_llm (recognizes intent through large models, strong generalization), function_call (completes intent through large model function calling, fast speed, good effect), nointent (does not perform intent recognition, directly returns dialogue result) | / |
-| RAG Retrieval-Augmented Generation | Enables LLM to judge whether to schedule the knowledge base before answering, providing more accurate dialog responses | ragflow | ragflow |
-| Tool Call | Extends the tool capabilities of devices and the server | Client IOT protocol, client MCP protocol, server MCP protocol, MCP access point protocol, custom tool functions | / |
+| Intent Recognition | Supports pluggable external LLM intent recognition and autonomous LLM function calling, provides plugin-based intent processing mechanism | intent_llm (recognizes intent through large models, strong generalization), function_call (completes intent through large model function calling, fast speed, good effect), nointent (does not perform intent recognition, directly returns dialogue result) | - |
+| RAG Retrieval-Augmented Generation | Enables LLM to judge whether to schedule the knowledge base before answering, providing more accurate dialog responses | ragflow (Charged based on tokens consumed for slicing and word segmentation) | - |
+| Tool Call | Extends the tool capabilities of devices and the server | Client IOT protocol, client MCP protocol, server MCP protocol, MCP access point protocol, custom tool functions | - |
 
+In fact, any LLM / VLLM that supports OpenAI interface calls can be integrated and used.
 ---
 
 ## Acknowledgments 🙏
@@ -302,6 +306,14 @@ Xiaozhi is an ecosystem. When using this product, you can also check out other [
 | <img src="../images/logo_huiyuan.png" width="160"> | [Huiyuan Design](http://ui.kwd988.net/) | Thanks to [Huiyuan Design](http://ui.kwd988.net/) for providing professional visual solutions for this project, using their design practical experience serving over a thousand enterprises to empower this project's product user experience |
 | <img src="../images/logo_qinren.png" width="160"> | [Xi'an Qinren Information Technology](https://www.029app.com/) | Thanks to [Xi'an Qinren Information Technology](https://www.029app.com/) for deepening this project's visual system, ensuring consistency and extensibility of overall design style in multi-scenario applications |
 | <img src="../images/logo_contributors.png" width="160"> | [Code Contributors](https://github.com/xinnan-tech/xiaozhi-esp32-server/graphs/contributors) | Thanks to [all code contributors](https://github.com/xinnan-tech/xiaozhi-esp32-server/graphs/contributors), your efforts have made the project more robust and powerful. |
+
+---
+
+## Contribution Guide 🤝
+
+If you are a software developer, here is an [Open Letter to Developers](../contributor_open_letter.md). Welcome to join!
+
+---
 
 
 <a href="https://www.star-history.com/?repos=xinnan-tech%2Fxiaozhi-esp32-server&type=date&legend=top-left">

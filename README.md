@@ -161,7 +161,7 @@ Spearheaded by Professor Siyuan Liu's Team (South China University of Technology
 
 ---
 
-## 部署文档 📦
+## 部署文档
 
 ![Banners](docs/images/banner2.png)
 
@@ -221,6 +221,8 @@ Websocket接口地址: wss://2662r3426b.vicp.fun/xiaozhi/v1/
 ## 数据流向图 🔀
 ![数据流向图](docs/images/deploy2.png)
 
+---
+
 ## 产品生态 👬
 
 小智是一个生态，当你使用这个产品时，也可以看看其他在这个生态圈的[优秀项目](https://github.com/78/xiaozhi-esp32/blob/main/README_zh.md#%E7%9B%B8%E5%85%B3%E5%BC%80%E6%BA%90%E9%A1%B9%E7%9B%AE)，下列是一些本项目常用组件/项目，可选择搭配使用。
@@ -275,23 +277,25 @@ Websocket接口地址: wss://2662r3426b.vicp.fun/xiaozhi/v1/
     </tr>
   </tbody>
 </table>
+
 ---
 
 ## 组件列表 📋
 
 | 组件 / 功能 | 功能说明 | 支持的平台 | 免费平台 |
 |:---|:---|:---|:---|
-| LLM 语言模型 | 智能对话 | OpenAI 接口：阿里百炼、火山引擎、DeepSeek、智谱、LM Studio<br>其他接口：阿里百炼应用、Gemini、Ollama、Dify、FastGPT、Coze、Xinference、HomeAssistant | 智谱、Gemini |
+| LLM 语言模型 | 智能对话 | OpenAI 接口：阿里百炼、火山引擎、DeepSeek、智谱、科大讯飞、LM Studio<br>其他接口：阿里百炼应用、Gemini、Ollama、Dify、FastGPT、Coze、Xinference、HomeAssistant | 智谱、Gemini、科大讯飞 |
 | VLLM 视觉模型 | 多模态交互 | OpenAI 接口：阿里百炼、智谱ChatGLMVLLM、科大讯飞 | 智谱ChatGLMVLLM |
 | TTS 语音合成 | 流式语音合成 | 接口调用：EdgeTTS、科大讯飞、火山引擎、腾讯云、阿里云及百炼、CosyVoiceSiliconflow、TTS302AI、CozeCnTTS、CustomTTS、OpenAITTS、MinimaxTTS<br>本地服务：FishSpeech、GPT_SOVITS_V2、GPT_SOVITS_V3、IndexStreamTTS、PaddleSpeechTTS | EdgeTTS、CosyVoiceSiliconflow(部分)、IndexStreamTTS、PaddleSpeechTTS、FishSpeech、GPT_SOVITS_V2、GPT_SOVITS_V3 |
 | VAD 语音活动检测 | 检测人声起止，区分说话与静音 | SileroVAD | SileroVAD |
 | ASR 语音识别 | 流式语音识别，支持多语言识别和语音处理 | 本地使用：FunASR、SherpaASR、SherpaParaformerASR、VoskASR<br>接口调用：FunASRServer、火山引擎、科大讯飞、腾讯云、阿里云及百炼、百度云、OpenAI ASR、GroqASR、Qwen3ASRFlash | FunASR、SherpaASR、SherpaParaformerASR、VoskASR、FunASRServer |
 | Voiceprint 声纹识别 | 多用户声纹注册、管理和识别；与ASR并行处理，实时识别说话人身份并传递给LLM进行个性化回应 | voiceprint-api（基于 3D-Speaker） | voiceprint-api |
 | Memory 记忆存储 | 具备记忆总结功能 | mem0ai（接口调用，1000次/月额度）、[powermem](./docs/powermem-integration.md)（本地总结，OceanBase开源，支持智能检索）、mem_local_short（本地总结）、nomem（无记忆模式）、mem_report_only（只上报聊天记录，不做记忆总结，仅智控台模式） | mem_local_short、nomem、mem_report_only |
-| Intent 意图识别 | 外挂的大模型意图识别、大模型自主函数调用，提供插件化意图处理机制 | intent_llm（通过大模型识别意图，通用性强）、function_call（通过大模型函数调用完成意图，速度快，效果好）、nointent（不进行意图识别，直接返回对话结果） | / |
-| RAG 检索增强生成 | 让大模型判断需要调度知识库后再回答，提供更准确的对话回复 | ragflow | ragflow |
-| Tool Call 工具调用 | 拓展设备与服务端的工具能力 | 客户端IOT协议、客户端MCP协议、服务端MCP协议、MCP接入点协议、自定义工具函数 | / |
+| Intent 意图识别 | 外挂的大模型意图识别、大模型自主函数调用，提供插件化意图处理机制 | intent_llm（通过大模型识别意图，通用性强）、function_call（通过大模型函数调用完成意图，速度快，效果好）、nointent（不进行意图识别，直接返回对话结果） | - |
+| RAG 检索增强生成 | 让大模型判断需要调度知识库后再回答，提供更准确的对话回复 | ragflow（根据切片、分词消耗的token收费） | - |
+| Tool Call 工具调用 | 拓展设备与服务端的工具能力 | 客户端IOT协议、客户端MCP协议、服务端MCP协议、MCP接入点协议、自定义工具函数 | - |
 
+实际上，任何支持 OpenAI 接口调用的 LLM / VLLM 均可接入使用。
 ---
 
 ## 鸣谢 🙏
@@ -305,6 +309,14 @@ Websocket接口地址: wss://2662r3426b.vicp.fun/xiaozhi/v1/
 | <img src="./docs/images/logo_huiyuan.png" width="160"> | [汇远设计](http://ui.kwd988.net/) | 感谢[汇远设计](http://ui.kwd988.net/)为本项目提供专业视觉解决方案，用其服务超千家企业的设计实战经验，赋能本项目产品用户体验 |
 | <img src="./docs/images/logo_qinren.png" width="160"> | [西安勤人信息科技](https://www.029app.com/) | 感谢[西安勤人信息科技](https://www.029app.com/)深化本项目视觉体系，确保整体设计风格在多场景应用中的一致性和扩展性 |
 | <img src="./docs/images/logo_contributors.png" width="160"> | [代码贡献者](https://github.com/xinnan-tech/xiaozhi-esp32-server/graphs/contributors) | 感谢[所有代码贡献者](https://github.com/xinnan-tech/xiaozhi-esp32-server/graphs/contributors)贡献者，你们的付出让项目更加健壮和强大。 |
+
+---
+
+## 贡献指南 🤝
+
+如果你是一名软件开发者，这里有一份[《致开发者的公开信》](docs/contributor_open_letter.md)，欢迎加入！
+
+---
 
 
 <a href="https://www.star-history.com/?repos=xinnan-tech%2Fxiaozhi-esp32-server&type=date&legend=top-left">
