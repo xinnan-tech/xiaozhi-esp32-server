@@ -257,7 +257,7 @@ async def _search_tinyfish(api_key: str, query: str, max_results: int) -> str:
         "X-TF-Client-Name": "xiaozhi-esp32-server",  # 供TinyFish统计来源
         "User-Agent": "xiaozhi-esp32-server",
     }
-    # 接口没有条数参数，按max_results在本地截断；不传location/language，使用服务端默认
+    # 接口没有条数参数，按max_results在本地截断；不传location/language，服务端默认为US/en
     params = {"query": query}
     logger.bind(tag=TAG).debug(f"TinyFish搜索请求 | URL: {url} | params: {params}")
     async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=3.0)) as client:
