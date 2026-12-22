@@ -1,31 +1,17 @@
-import asyncio
-import math
 import time
 import os
 from config.logger import setup_logging
 from typing import Optional, Tuple, List
 from core.providers.asr.dto.dto import InterfaceType
 from core.providers.asr.base import ASRProviderBase
-
-import requests
+from core.providers.asr.http_client import AsyncHttpClientMixin
 
 TAG = __name__
 logger = setup_logging()
 
-def _timeout(value, default):
-    try:
-        seconds = float(value)
-    except (TypeError, ValueError, OverflowError):
-        return default
-    return seconds if math.isfinite(seconds) and seconds > 0 else default
 
-
-class ASRProvider(ASRProviderBase):
+class ASRProvider(AsyncHttpClientMixin, ASRProviderBase):
     def __init__(self, config: dict, delete_audio_file: bool):
-        self.timeout = (
-            _timeout(config.get("connect_timeout"), 5),
-            _timeout(config.get("read_timeout"), 20),
-        )
         self.interface_type = InterfaceType.NON_STREAM
         self.api_key = config.get("api_key")
         self.api_url = config.get("base_url")
@@ -56,14 +42,14 @@ class ASRProvider(ASRProviderBase):
             }
 
 
-            # Snapshot before dispatch: cancellation may remove the temporary WAV.
+            # 读取快照后上传，避免直接传递文件句柄
             with open(file_path, "rb") as audio_file:
                 files = {"file": (os.path.basename(file_path), audio_file.read())}
 
             start_time = time.monotonic()
-            response = await asyncio.to_thread(
-                requests.post, self.api_url, files=files, data=data,
-                headers=headers, timeout=self.timeout,
+            client = await self._get_http_client()
+            response = await client.post(
+                self.api_url, files=files, data=data, headers=headers
             )
             logger.bind(tag=TAG).debug(
                 f"语音识别耗时: {time.monotonic() - start_time:.3f}s"
@@ -78,3 +64,6 @@ class ASRProvider(ASRProviderBase):
         except Exception as e:
             logger.bind(tag=TAG).error(f"语音识别失败: {e}")
             return "", None
+
+    async def close(self):
+        await self._close_http_client()

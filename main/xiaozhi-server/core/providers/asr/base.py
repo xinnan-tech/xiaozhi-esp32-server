@@ -40,6 +40,10 @@ class ASRProviderBase(ABC):
         )
         conn.asr_priority_thread.start()
 
+    # 连接初始化阶段预检凭证/预取资源，失败由连接按 ASR 不可用降级
+    async def prepare(self):
+        pass
+
     # 有序处理ASR音频
     def asr_text_priority_thread(self, conn: "ConnectionHandler"):
         def flush_pending():

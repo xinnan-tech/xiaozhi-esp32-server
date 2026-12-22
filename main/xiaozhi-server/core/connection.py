@@ -748,9 +748,23 @@ class ConnectionHandler:
             if self.asr is None:
                 try:
                     self.asr = self._initialize_asr()
+                    if self.asr is not None:
+                        # 限制等待时间，避免事件循环异常时卡死连接初始化
+                        asyncio.run_coroutine_threadsafe(
+                            self.asr.prepare(), self.loop
+                        ).result(timeout=10)
                 except Exception as e:
-                    # 配置错误同样按不可用降级
-                    self.logger.bind(tag=TAG).error(f"ASR 初始化异常: {e}")
+                    # 配置或凭证错误均按不可用降级
+                    reason = str(e) or type(e).__name__
+                    self.logger.bind(tag=TAG).error(f"ASR 初始化异常: {reason}")
+                    if self.asr is not None:
+                        asr, self.asr = self.asr, None
+                        try:
+                            asyncio.run_coroutine_threadsafe(
+                                asr.close(), self.loop
+                            ).result(timeout=5)
+                        except Exception:
+                            pass
             if self.asr is None:
                 self._asr_load_failed = True
                 self.logger.bind(tag=TAG).error(
@@ -1886,9 +1900,15 @@ class ConnectionHandler:
                 self.logger.bind(tag=TAG).error(f"关闭WebSocket连接时出错: {ws_error}")
 
             if self.tts:
-                await self.tts.close()
+                try:
+                    await self.tts.close()
+                except Exception as e:
+                    self.logger.bind(tag=TAG).error(f"关闭 TTS 时出错: {e}")
             if self.asr:
-                await self.asr.close()
+                try:
+                    await self.asr.close()
+                except Exception as e:
+                    self.logger.bind(tag=TAG).error(f"关闭 ASR 时出错: {e}")
 
             # 最后关闭线程池（避免阻塞）
             if self.executor:
