@@ -81,10 +81,10 @@ class TTSProviderBase(ABC):
         # 流式滑动窗口：待匹配的缓存文本
         self._pending_prefix = ""
         self.tts_text_buff = []
-        # Pontuações extras de corte de sentença (config). Útil para idiomas que
-        # terminam frases com ".", como inglês/português — o default (CJK) não as
-        # corta. Omitido => comportamento original do upstream.
-        #   tts_extra_sentence_punctuations: "."   (string de caracteres)
+        # Extra sentence-cut punctuation (from config). Useful for languages that
+        # end sentences with ".", e.g. English — the default (CJK) set does not cut
+        # there. Omitted => original upstream behavior.
+        #   tts_extra_sentence_punctuations: "."   (a string of characters)
         extra_punct = tuple(config.get("tts_extra_sentence_punctuations", "") or "")
         self.punctuations = (
             "。",
@@ -110,8 +110,8 @@ class TTSProviderBase(ABC):
             ";",
             "：",
         ) + extra_punct
-        # Caracteres que, entre dígitos, NÃO são fim de frase (ex.: "." em "3.5").
-        # Deriva automaticamente dos extras que sejam separadores numéricos comuns.
+        # Characters that, between digits, are NOT a sentence end (e.g. "." in "3.5").
+        # Derived automatically from the extras that are common numeric separators.
         self._numeric_extra = frozenset(c for c in extra_punct if c in ".")
         self.processed_chars = 0
         self.is_first_sentence = True
@@ -556,8 +556,8 @@ class TTSProviderBase(ABC):
     # 数字内部的分隔符不是句末：1,280 / 1，280 的逗号，15：30 的冒号。
     _NUMERIC_COMMAS = frozenset(",，")
     _NUMERIC_COLONS = frozenset("：")
-    # Separadores numéricos extras (ex.: "." em "3.5"). Default vazio = upstream;
-    # o __init__ preenche a partir de tts_extra_sentence_punctuations.
+    # Extra numeric separators (e.g. "." in "3.5"). Empty default = upstream;
+    # populated by __init__ from tts_extra_sentence_punctuations.
     _numeric_extra = frozenset()
 
     def _is_numeric_separator(self, text: str, index: int) -> bool:

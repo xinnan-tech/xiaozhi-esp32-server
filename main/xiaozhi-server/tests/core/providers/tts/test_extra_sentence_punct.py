@@ -60,10 +60,10 @@ def test_extra_dot_is_added_to_both_punctuation_sets():
 
 
 def test_default_does_not_cut_english_at_full_stop():
-    """Sem config, "." não corta (comportamento upstream)."""
+    """With no config, "." does not cut (upstream behavior)."""
     tts = _make()
     segs = _segments(tts, "Hello there. How are you?")
-    # sem corte no ".", só no "?" (fim); a frase inteira sai junto
+    # no cut at "."; only at "?" (end), so the whole clause comes out together
     assert not any(s.strip() == "Hello there" for s in segs)
 
 
@@ -74,7 +74,7 @@ def test_extra_dot_cuts_english_at_full_stop():
 
 
 def test_decimal_stays_whole_with_extra_dot():
-    """"3.5" não pode ser cortado no ponto mesmo com o "." habilitado."""
+    """"3.5" must not be cut at the dot even with "." enabled."""
     tts = _make(extra=".")
     segs = _segments(tts, "O valor é 3.5 graus. Pronto.")
     joined = " ".join(segs)
@@ -88,5 +88,5 @@ def test_is_numeric_separator_respects_extra_dot():
     without = _make()
     # "3.5": índice do "." = 1, entre dígitos
     assert with_dot._is_numeric_separator("3.5", 1) is True
-    # sem o extra, "." não é tratado como separador numérico
+    # without the extra, "." is not treated as a numeric separator
     assert without._is_numeric_separator("3.5", 1) is False
