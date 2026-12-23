@@ -117,13 +117,13 @@ pip install -r requirements.txt
 python app.py
 ```
 
-要验证语音合成的实际输出，另开一个终端，在仓库根目录下跑数字人页面（这套代码另有一份依赖清单，在 `main/digital-human/wakeword_runtime/requirements.txt` 里，缺了会报缺包；唤醒词那部分还要 numpy —— `core/detector.py:7` 和 `core/microphone.py:4` 在模块顶层就 import numpy，用上面建的 `xiaozhi-esp32-server` 跑的话 numpy 已经在里面，不会有这个问题）：
+要验证语音合成的实际输出，另开一个终端启动 test-voice 语音测试页面：
 ```bash
-cd main/digital-human
-python start.py
+cd main/test-voice
+python -m http.server 8006
 ```
 
-打开`http://127.0.0.1:8006/index.html`，测试连接和发送消息时paddlespeech端是否有输出日志
+打开`http://127.0.0.1:8006/test_page.html`，测试连接和发送消息时paddlespeech端是否有输出日志
 
 输出日志参考：
 ```
