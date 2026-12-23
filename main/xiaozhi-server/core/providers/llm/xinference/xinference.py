@@ -2,6 +2,7 @@ from config.logger import setup_logging
 from openai import OpenAI
 import json
 from core.providers.llm.base import LLMProviderBase
+from core.utils.textUtils import ThinkTagFilter, iter_answer_text
 
 TAG = __name__
 logger = setup_logging()
@@ -39,26 +40,26 @@ class LLMProvider(LLMProviderBase):
         responses = self.client.chat.completions.create(
             model=self.model_name, messages=dialogue, stream=True
         )
-        is_active = True
-        for chunk in responses:
-            try:
-                delta = (
-                    chunk.choices[0].delta
-                    if getattr(chunk, "choices", None)
-                    else None
-                )
-                content = delta.content if hasattr(delta, "content") else ""
+
+        def _contents():
+            for chunk in responses:
+                try:
+                    delta = (
+                        chunk.choices[0].delta
+                        if getattr(chunk, "choices", None)
+                        else None
+                    )
+                    content = delta.content if hasattr(delta, "content") else ""
+                except Exception as e:
+                    logger.bind(tag=TAG).error(f"Error processing chunk: {e}")
+                    continue
                 if content:
-                    if "<think>" in content:
-                        is_active = False
-                        content = content.split("<think>")[0]
-                    if "</think>" in content:
-                        is_active = True
-                        content = content.split("</think>")[-1]
-                    if is_active:
-                        yield content
-            except Exception as e:
-                logger.bind(tag=TAG).error(f"Error processing chunk: {e}")
+                    yield content
+
+        try:
+            yield from iter_answer_text(_contents())
+        finally:
+            responses.close()
 
     def response_with_functions(self, session_id, dialogue, functions=None):
         logger.bind(tag=TAG).debug(
@@ -76,6 +77,7 @@ class LLMProvider(LLMProviderBase):
             tools=functions,
         )
 
+        tag_filter = ThinkTagFilter()
         try:
             for chunk in stream:
                 delta = chunk.choices[0].delta
@@ -83,8 +85,13 @@ class LLMProvider(LLMProviderBase):
                 tool_calls = delta.tool_calls
 
                 if content:
+                    content = "".join(tag_filter.feed(content))
+                if content:
                     yield content, tool_calls
                 elif tool_calls:
                     yield None, tool_calls
+            pending = "".join(tag_filter.flush())
+            if pending:
+                yield pending, None
         finally:
             stream.close()

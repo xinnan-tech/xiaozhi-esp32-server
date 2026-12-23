@@ -105,6 +105,9 @@ export default {
         } else {
           this.$message.error(data.msg || this.$t('manualAddDeviceDialog.addFailed'));
         }
+      }, (err) => {
+        const msg = (err && err.data && err.data.msg) || this.$t('manualAddDeviceDialog.addFailed');
+        this.$message.error(msg);
       });
     },
     closeDialog() {

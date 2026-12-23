@@ -3,6 +3,7 @@ import json
 import time
 from typing import Optional, Tuple, List
 from .base import ASRProviderBase
+from core.providers.asr.executor import run_in_cpu_pool
 from config.logger import setup_logging
 from core.providers.asr.dto.dto import InterfaceType
 import vosk
@@ -43,6 +44,33 @@ class ASRProvider(ASRProviderBase):
             logger.bind(tag=TAG).error(f"加载VOSK模型失败: {e}")
             raise
 
+    def _recognize(self, pcm_bytes: bytes) -> str:
+        """同步识别"""
+        start_time = time.time()
+        # 进行识别（VOSK推荐每次送入2000字节的数据）
+        chunk_size = 2000
+        text_result = ""
+
+        for i in range(0, len(pcm_bytes), chunk_size):
+            chunk = pcm_bytes[i:i + chunk_size]
+            if self.recognizer.AcceptWaveform(chunk):
+                result = json.loads(self.recognizer.Result())
+                text = result.get("text", "")
+                if text:
+                    text_result += text + " "
+
+        # 获取最终结果
+        final_result = json.loads(self.recognizer.FinalResult())
+        final_text = final_result.get("text", "")
+        if final_text:
+            text_result += final_text
+
+        text_result = text_result.strip()
+        logger.bind(tag=TAG).debug(
+            f"VOSK语音识别耗时: {time.time() - start_time:.3f}s | 结果: {text_result}"
+        )
+        return text_result
+
     async def speech_to_text(
         self, opus_data: List[bytes], session_id: str, artifacts=None
     ) -> Tuple[Optional[str], Optional[str]]:
@@ -52,39 +80,15 @@ class ASRProvider(ASRProviderBase):
             if not self.model:
                 logger.bind(tag=TAG).error("VOSK模型未加载，无法进行识别")
                 return "", None
-            
+
             if artifacts is None:
                 return "", None
             if not artifacts.pcm_bytes:
                 logger.bind(tag=TAG).warning("合并后的PCM数据为空")
                 return "", None
 
-            start_time = time.time()
-            
-            
-            # 进行识别（VOSK推荐每次送入2000字节的数据）
-            chunk_size = 2000
-            text_result = ""
-            
-            for i in range(0, len(artifacts.pcm_bytes), chunk_size):
-                chunk = artifacts.pcm_bytes[i:i+chunk_size]
-                if self.recognizer.AcceptWaveform(chunk):
-                    result = json.loads(self.recognizer.Result())
-                    text = result.get('text', '')
-                    if text:
-                        text_result += text + " "
-            
-            # 获取最终结果
-            final_result = json.loads(self.recognizer.FinalResult())
-            final_text = final_result.get('text', '')
-            if final_text:
-                text_result += final_text
-            
-            logger.bind(tag=TAG).debug(
-                f"VOSK语音识别耗时: {time.time() - start_time:.3f}s | 结果: {text_result.strip()}"
-            )
-            
-            return text_result.strip(), artifacts.file_path
+            text_result = await run_in_cpu_pool(self._recognize, artifacts.pcm_bytes)
+            return text_result, artifacts.file_path
             
         except Exception as e:
             logger.bind(tag=TAG).error(f"VOSK语音识别失败: {e}")

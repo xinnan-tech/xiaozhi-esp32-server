@@ -38,3 +38,31 @@ class ChatMemoryTests(unittest.IsolatedAsyncioTestCase):
         self.conn.memory.query_memory.assert_not_called()
         self.conn.memory = None
         self.assertIsNone(query_chat_memory(self.conn, "hello"))
+
+    async def test_provider_failures_do_not_log_query_or_prevent_retry(self):
+        for error in (ConnectionError("private"), TimeoutError("private")):
+            self.conn.memory.query_memory.side_effect = error
+            result = await asyncio.to_thread(query_chat_memory, self.conn, "private")
+            self.assertIsNone(result)
+        self.assertNotIn("private", str(self.conn.logger.mock_calls))
+        self.conn.memory.query_memory.side_effect = None
+        self.assertEqual(await asyncio.to_thread(query_chat_memory, self.conn, "new"), "context")
+
+    async def test_replaced_turn_cancels_pending_query(self):
+        started = asyncio.Event()
+        stopped = asyncio.Event()
+
+        async def stalled(query):
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+
+        self.conn.memory.query_memory.side_effect = stalled
+        task = asyncio.create_task(asyncio.to_thread(
+            query_chat_memory, self.conn, "old", started.is_set
+        ))
+        await asyncio.wait_for(started.wait(), 2)
+        self.assertIsNone(await asyncio.wait_for(task, 2))
+        await asyncio.wait_for(stopped.wait(), 1)
