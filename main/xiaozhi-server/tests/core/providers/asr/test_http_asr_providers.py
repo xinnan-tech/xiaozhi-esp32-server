@@ -158,7 +158,7 @@ async def test_close_during_client_creation_leaves_no_client(tmp_path, monkeypat
         await release.wait()
         return fn(*args)
 
-    monkeypatch.setattr(http_client.asyncio, "to_thread", fake_to_thread)
+    monkeypatch.setattr(http_client, "run_in_cpu_pool", fake_to_thread)
     task = asyncio.create_task(provider._get_http_client())
     await started.wait()
     await provider.close()

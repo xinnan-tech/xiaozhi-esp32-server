@@ -1,8 +1,9 @@
-import asyncio
 import functools
 import ssl
 
 import httpx
+
+from core.providers.asr.executor import run_in_cpu_pool
 
 CONNECT_TIMEOUT = 5.0
 READ_TIMEOUT = 20.0
@@ -27,7 +28,7 @@ class AsyncHttpClientMixin:
             raise RuntimeError("HTTP 客户端已关闭")
         if self._http_client is None:
             # 首次加载证书较慢，放到线程里避免阻塞事件循环
-            verify = await asyncio.to_thread(_get_ssl_context)
+            verify = await run_in_cpu_pool(_get_ssl_context)
             if self._http_closed:
                 raise RuntimeError("HTTP 客户端已关闭")
             if self._http_client is None:
