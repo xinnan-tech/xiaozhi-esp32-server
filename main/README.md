@@ -9,7 +9,7 @@
     *   [3.2. `manager-api` (管理后端 - Java Spring Boot实现)](#32-manager-api-管理后端---java-spring-boot实现)
     *   [3.3. `manager-web` (Web管理前端 - Vue.js实现)](#33-manager-web-web管理前端---vuejs实现)
     *   [3.4. `manager-mobile` (移动管理端 - uni-app+Vue3实现)](#34-manager-mobile-移动管理端---uni-appvue3实现)
-    *   [3.5. `digital-human` (数字人测试模块 - Python+Web实现)](#35-digital-human-数字人测试模块---pythonweb实现)
+    *   [3.5. `test-voice` (语音测试页面 - 原生Web实现)](#35-test-voice-语音测试页面---原生web实现)
 4.  [数据流与交互机制](#4-数据流与交互机制)
 5.  [核心功能概要](#5-核心功能概要)
 6.  [部署与配置概述](#6-部署与配置概述)
@@ -68,12 +68,11 @@
     *   基于alova + @alova/adapter-uniapp实现网络请求，与manager-api无缝集成。
     *   使用pinia进行状态管理，确保数据一致性。
 
-6.  **`digital-human` (数字人测试模块 - Python+Web实现):**
-    这是一个独立的数字人测试模块，提供本地测试页面、前端交互资源、唤醒词运行时与事件桥能力，用于联调整个数字人交互链路。其主要能力包括：
-    *   提供浏览器端的数字人测试页面，用于验证音频播放、接收和交互流程。
-    *   集成本地唤醒词运行时，支持基于Sherpa-ONNX的关键词检测。
-    *   通过事件桥将页面状态与本地运行时打通，便于调试唤醒词触发与交互效果。
-    *   作为独立模块与`xiaozhi-server`、`manager-web`、`manager-api`并列，便于单独开发和部署。
+6.  **`test-voice` (语音测试页面 - 原生Web实现):**
+    这是一个浏览器端的语音测试页面，用于本地联调 `xiaozhi-server` 的语音交互链路。其主要能力包括：
+    *   支持文本对话、语音对话、音频可视化波形和 MCP 工具测试。
+    *   音频上下行均为 16bit 小端裸 PCM 流。
+    *   填写 OTA 地址后自动获取 WebSocket 地址与认证信息，无需手填。
 
 **高层交互流程概述:**
 
@@ -89,7 +88,7 @@ xiaozhi-esp32-server
   ├─ manager-web 8001 端口 Node.js+Vue开发 负责提供控制台的web界面
   ├─ manager-api 8002 端口 Java语言开发 负责提供控制台的api
   ├─ manager-mobile 跨平台移动应用 uni-app+Vue3开发 负责提供移动版智控台管理
-  └─ digital-human 数字人测试模块 Python+Web实现 负责本地测试页面、唤醒词运行时与事件桥
+  └─ test-voice 语音测试页面 原生HTML/CSS/JS实现 负责浏览器端语音与MCP调试
 ```
 
 ---
@@ -375,45 +374,34 @@ xiaozhi-esp32-server
 
 ---
 
-### 3.5. `digital-human` (数字人测试模块 - Python+Web实现)
+### 3.5. `test-voice` (语音测试页面 - 原生Web实现)
 
-`digital-human` 组件是一个独立的数字人测试模块，负责提供本地测试页面、页面资源、唤醒词运行时和事件桥能力。它主要用于联调整个数字人交互链路，帮助开发者验证页面交互、音频能力和本地唤醒词流程。
+`test-voice` 是一个浏览器端的语音测试页面，用于本地联调 `xiaozhi-server` 的语音交互链路。
 
 *   **核心目标:**
-    *   提供独立的本地测试页面，用于验证数字人交互效果。
-    *   提供本地唤醒词运行时，支持关键词检测与事件上报。
-    *   为前端页面和本地运行时提供事件桥，打通测试链路。
-    *   以独立模块形式存在，便于单独开发、调试和部署。
+    *   提供一个开箱即用的本地页面，验证音频播放、接收与交互流程。
+    *   支持文本对话、语音对话、音频可视化波形和 MCP 工具测试。
 
 *   **核心技术栈:**
-    *   **Python 3:** 作为测试运行时的主要语言，负责启动本地服务、管理唤醒词运行时和事件桥。
-    *   **原生HTML/CSS/JavaScript:** 用于构建数字人测试页面与交互逻辑。
-    *   **Sherpa-ONNX:** 用于本地唤醒词检测。
-    *   **ThreadingHTTPServer / WebSocket桥接:** 用于承载测试页面、健康检查和本地事件通信。
+    *   **原生HTML/CSS/JavaScript:** 页面结构、样式与交互逻辑，无前端框架依赖。
+    *   **ES Module + AudioWorklet:** 音频采集与播放，页面必须通过 HTTP 访问，不能用 `file://` 直接打开。
 
 *   **关键实现细节:**
 
-    1.  **模块入口与页面资源:**
-        *   `start.py` 是模块启动入口，负责初始化测试运行时。
-        *   `index.html` 是数字人测试页面入口。
-        *   `js/`、`css/`、`images/`、`resources/` 目录提供页面脚本、样式和资源文件。
+    1.  **启动方式:**
+        *   在 `main/test-voice` 目录执行 `python -m http.server 8006`。
+        *   浏览器访问 `http://127.0.0.1:8006/test_page.html`。
+        *   页面「OTA服务器地址」默认 `http://127.0.0.1:8002/xiaozhi/ota/`，点击「连接」后自动获取 WebSocket 地址与 token。
 
-    2.  **本地测试运行时:**
-        *   `wakeword_runtime/` 目录承载本地唤醒词运行时实现。
-        *   运行时负责配置加载、日志初始化、音频采集、关键词检测和服务生命周期管理。
-        *   模块默认通过本地HTTP服务暴露页面地址、事件桥地址和健康检查接口。
+    2.  **音频链路:**
+        *   上下行均为纯 PCM，16bit 小端裸流。
+        *   需要配套 xiaozhi-esp32-server >= 0.9.9，0.9.9 起才支持 PCM 音频流。
 
-    3.  **唤醒词检测链路:**
-        *   基于Sherpa-ONNX关键词检测模型，支持本地唤醒词触发。
-        *   模型文件和关键词配置位于 `wakeword_runtime/models/` 及相应配置文件中。
-        *   页面侧可结合事件桥观察唤醒词服务状态和触发结果。
+    3.  **目录结构:**
+        *   `test_page.html` 是页面入口，`js/`、`css/` 提供脚本与样式。
+        *   `js/core/network` 负责 OTA 与 WebSocket，`js/core/audio` 负责录音与播放，`js/core/mcp` 负责 MCP 工具。
 
-    4.  **调试与联调定位:**
-        *   启动后可通过浏览器访问本地页面，验证音频播放、接收和交互逻辑。
-        *   通过事件桥可以将唤醒词状态同步到页面，便于排查本地链路问题。
-        *   详细的模型下载、运行时配置和使用说明已整理在 `docs/digital-human-wakeword.md` 中。
-
-`digital-human` 的存在使得数字人相关能力可以脱离主服务独立验证，降低了页面调试、唤醒词联调和本地环境搭建的复杂度。
+`test-voice` 让语音链路可以脱离硬件设备在浏览器里快速验证，降低了本地联调成本。
 
 ---
 
