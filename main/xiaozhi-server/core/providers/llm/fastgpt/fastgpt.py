@@ -3,6 +3,7 @@ from config.logger import setup_logging
 import requests
 from core.providers.llm.base import LLMProviderBase
 from core.utils.util import check_model_key
+from core.utils.textUtils import iter_answer_text
 
 TAG = __name__
 logger = setup_logging()
@@ -35,32 +36,25 @@ class LLMProvider(LLMProviderBase):
             },
             stream=True,
         ) as r:
-            for line in r.iter_lines():
-                if line:
+            def _contents():
+                for line in r.iter_lines():
+                    if not line or not line.startswith(b"data: "):
+                        continue
                     try:
-                        if line.startswith(b"data: "):
-                            if line[6:].decode("utf-8") == "[DONE]":
-                                break
-
-                            data = json.loads(line[6:])
-                            if "choices" in data and len(data["choices"]) > 0:
-                                delta = data["choices"][0].get("delta", {})
-                                if (
-                                    delta
-                                    and "content" in delta
-                                    and delta["content"] is not None
-                                ):
-                                    content = delta["content"]
-                                    if "<think>" in content:
-                                        continue
-                                    if "</think>" in content:
-                                        continue
-                                    yield content
-
-                    except json.JSONDecodeError as e:
+                        if line[6:].decode("utf-8") == "[DONE]":
+                            break
+                        data = json.loads(line[6:])
+                        choices = data.get("choices") or []
+                        if not choices:
+                            continue
+                        delta = choices[0].get("delta") or {}
+                        content = delta.get("content")
+                    except Exception:
                         continue
-                    except Exception as e:
-                        continue
+                    if content:
+                        yield content
+
+            yield from iter_answer_text(_contents())
 
     def response_with_functions(self, session_id, dialogue, functions=None):
         logger.bind(tag=TAG).error(

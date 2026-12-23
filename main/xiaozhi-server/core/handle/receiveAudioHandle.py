@@ -1,11 +1,13 @@
 import time
 import json
 import asyncio
+import uuid
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from core.connection import ConnectionHandler
 from core.utils.util import audio_to_conn_data
+from core.utils.utterance import invalidate_utterances, utterance_expired
 from core.handle.abortHandle import handleAbortMessage
 from core.handle.intentHandler import handle_user_intent
 from core.utils.output_counter import check_device_output_limit
@@ -27,7 +29,8 @@ async def handleAudioMessage(conn: "ConnectionHandler", pcm_frame):
     # 服务端AEC功能需要实时触发打断
     if conn.client_aec and have_voice:
         if conn.client_is_speaking and conn.client_listen_mode != "manual":
-            await handleAbortMessage(conn)
+            # 服务端基于当前 VAD 触发，不存在设备消息迟到问题，跳过残留判定
+            await handleAbortMessage(conn, from_device=False)
     # 设备长时间空闲检测，用于say goodbye
     await no_voice_close_connect(conn, have_voice)
     # 接收音频
@@ -42,6 +45,7 @@ async def resume_vad_detection(conn: "ConnectionHandler"):
 
 async def startToChat(conn: "ConnectionHandler", text, speaker=None):
     """speaker: 本轮声纹身份快照，随调用链传递。"""
+    invalidate_utterances(conn)
     # 检查输入是否是JSON格式（包含说话人信息）
     speaker_name = None
     actual_text = text
@@ -87,22 +91,32 @@ async def startToChat(conn: "ConnectionHandler", text, speaker=None):
 
     # manual 模式下不打断正在播放的内容
     if conn.client_is_speaking and conn.client_listen_mode != "manual":
-        await handleAbortMessage(conn)
+        # 轮前 barge-in：sentence_id 尚未换轮，残留判定会误判为上一轮残留而吞掉
+        await handleAbortMessage(conn, from_device=False)
 
     # 首先进行意图分析，使用实际文本内容
+    if utterance_expired(conn):
+        return
     intent_handled = await handle_user_intent(conn, actual_text, speaker=speaker)
 
-    if intent_handled:
+    if intent_handled or utterance_expired(conn):
         # 如果意图已被处理，不再进行聊天
         return
 
     # 意图未被处理，继续常规聊天流程，使用实际文本内容
     await send_stt_message(conn, actual_text)
+    if utterance_expired(conn):
+        return
 
     # 准备开始新会话
+    # 在提交前确定轮次，避免线程池调度顺序让旧请求覆盖新轮次。
+    sentence_id = uuid.uuid4().hex
+    conn.sentence_id = sentence_id
     conn.client_abort = False
-
-    conn.executor.submit(conn.chat, actual_text, depth=0, speaker=speaker)
+    conn.executor.submit(
+        conn.chat, actual_text, depth=0, speaker=speaker,
+        current_sentence_id=sentence_id,
+    )
 
 
 async def no_voice_close_connect(conn: "ConnectionHandler", have_voice):

@@ -14,10 +14,12 @@ import threading
 from abc import ABC, abstractmethod
 from config.logger import setup_logging
 from core.providers.asr.dto.dto import InterfaceType
+from core.providers.asr.executor import run_in_io_pool
 from core.handle.receiveAudioHandle import startToChat
 from core.handle.reportHandle import enqueue_asr_report
 from core.utils.util import remove_punctuation_and_length, tail_bytes
 from core.utils.voiceprint_provider import SpeakerIdentification
+from core.utils.utterance import utterance_expired
 from core.handle.receiveAudioHandle import handleAudioMessage
 from typing import Optional, Tuple, List, NamedTuple, TYPE_CHECKING
 
@@ -39,6 +41,10 @@ class ASRProviderBase(ABC):
             target=self.asr_text_priority_thread, args=(conn,), daemon=True
         )
         conn.asr_priority_thread.start()
+
+    # 连接初始化阶段预检凭证/预取资源，失败由连接按 ASR 不可用降级
+    async def prepare(self):
+        pass
 
     # 有序处理ASR音频
     def asr_text_priority_thread(self, conn: "ConnectionHandler"):
@@ -106,11 +112,14 @@ class ASRProviderBase(ABC):
     async def _dispatch_utterance(self, conn, frames):
         # Only one active recognition per connection. At the next endpoint,
         # apply backpressure instead of accumulating tasks or dropping speech.
+        epoch = getattr(conn, "_asr_epoch", 0)
         while (previous := getattr(conn, "_utterance_task", None)) is not None:
             if previous.done():
                 break
-            await asyncio.shield(previous)
-        if conn.stop_event.is_set() or getattr(conn, "_asr_closing", False):
+            # A cancelled predecessor must not cancel the next utterance.
+            await asyncio.wait({previous})
+        if (conn.stop_event.is_set() or getattr(conn, "_asr_closing", False)
+                or epoch != getattr(conn, "_asr_epoch", 0)):
             return
 
         async def recognize():
@@ -122,6 +131,7 @@ class ASRProviderBase(ABC):
                 if conn._utterance_task is asyncio.current_task():
                     conn._utterance_task = None
 
+        conn._utterance_epoch = epoch
         conn._utterance_task = asyncio.create_task(recognize())
 
     # 处理语音停止
@@ -215,7 +225,7 @@ class ASRProviderBase(ABC):
                     else None
                 )
                 audio_snapshot = asr_audio_task.copy()
-                if getattr(conn, "_asr_closing", False):
+                if getattr(conn, "_asr_closing", False) or utterance_expired(conn):
                     return
                 enqueue_asr_report(conn, enhanced_text, audio_snapshot)
                 # 使用自定义模块进行上报
@@ -317,6 +327,27 @@ class ASRProviderBase(ABC):
 
         return file_path
 
+    def _prepare_audio_files(
+        self, pcm_data: List[bytes], combined_pcm_data: bytes, session_id: str
+    ) -> Tuple[Optional[str], Optional[str]]:
+        """落盘与磁盘查询，同步实现，由调用方放到线程中执行。"""
+        free_space = shutil.disk_usage(self.output_dir).free
+        if free_space < len(combined_pcm_data) * 2:
+            raise OSError("磁盘空间不足")
+
+        temp_path = None
+        file_path = None
+
+        if self.requires_file() and self.prefers_temp_file():
+            temp_path = self.build_temp_file(combined_pcm_data)
+
+        if (hasattr(self, "delete_audio_file") and not self.delete_audio_file) or (
+            self.requires_file() and not self.prefers_temp_file()
+        ):
+            file_path = self.save_audio_to_file(pcm_data, session_id)
+
+        return file_path, temp_path
+
     async def speech_to_text_wrapper(
         self, pcm_data: List[bytes], session_id: str
     ) -> Tuple[Optional[str], Optional[str]]:
@@ -325,17 +356,9 @@ class ASRProviderBase(ABC):
         try:
             combined_pcm_data = b"".join(pcm_data)
 
-            free_space = shutil.disk_usage(self.output_dir).free
-            if free_space < len(combined_pcm_data) * 2:
-                raise OSError("磁盘空间不足")
-
-            if self.requires_file() and self.prefers_temp_file():
-                temp_path = self.build_temp_file(combined_pcm_data)
-
-            if (hasattr(self, "delete_audio_file") and not self.delete_audio_file) or (
-                self.requires_file() and not self.prefers_temp_file()
-            ):
-                file_path = self.save_audio_to_file(pcm_data, session_id)
+            file_path, temp_path = await run_in_io_pool(
+                self._prepare_audio_files, pcm_data, combined_pcm_data, session_id
+            )
 
             if len(combined_pcm_data) == 0:
                 artifacts = None
