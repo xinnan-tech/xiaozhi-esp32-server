@@ -25,16 +25,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 迁移脚本 202610231200.sql 的行为测试
+ * 迁移脚本 202610231200.sql 的真库行为测试：验证归一结果与判重（不撞车）。
  *
  * <p>
- * 这段迁移真正要保证的是刷完之后不会出现两行归一成同一个值。判重条件被去掉、
- * 连接条件写错、大写判断漏了 BINARY，后果都是同一台设备之后彻底读不出来，
- * 而且没有任何报错可查。子串匹配一个都测不出来，只能在真库上跑一遍看结果。
- *
- * <p>
- * 需要一个连得上的 MySQL。连不上就跳过而不是报错，变量是
- * XIAOZHI_TEST_MYSQL_URL、XIAOZHI_TEST_MYSQL_USER、XIAOZHI_TEST_MYSQL_PASSWORD
+ * 需要可连的 MySQL，连不上则跳过；通过 XIAOZHI_TEST_MYSQL_URL、
+ * XIAOZHI_TEST_MYSQL_USER、XIAOZHI_TEST_MYSQL_PASSWORD 配置。
  */
 @DisplayName("MAC 归一迁移脚本")
 class MacAddressMigrationSqlTest {
@@ -74,8 +69,7 @@ class MacAddressMigrationSqlTest {
         execute("CREATE SCHEMA `" + SCHEMA + "`");
         // 迁移脚本里的表名不带库名，默认库得先切过去
         connection.setCatalog(SCHEMA);
-        // 建表语句照抄真实脚本，见 202503141346.sql:110 和 202605251426.sql:27。
-        // schema 变了这里要跟着改，否则测的是一个库线上不存在的形状
+        // 与真实脚本一致（见 202503141346.sql:110、202605251426.sql:27），schema 变更时同步更新
         execute("""
                 CREATE TABLE `%s`.`ai_device` (
                   `id` VARCHAR(32) NOT NULL COMMENT '设备唯一标识',
@@ -102,14 +96,14 @@ class MacAddressMigrationSqlTest {
     @Test
     @DisplayName("有重复组时，只刷归一后不撞车的那些行")
     void collidingGroupIsSkippedButUniqueRowsStillNormalize() throws SQLException {
-        // 同一台设备被填过两种写法，这两行归一后会撞上，整组一个都不动
+        // 同一台设备两种写法，归一后撞车，整组不动
         insertDevice("d1", "AA-BB-CC-DD-EE-01");
         insertDevice("d2", "aabbccddee01");
-        // 独立的设备，不该因为别处有重复组被连累
+        // 独立设备，不受重复组影响
         insertDevice("x1", "11-22-33-44-55-66");
-        // 已经是冒号分隔的大写写法，和小写归一值逐字节不同，得刷
+        // 冒号大写写法，与归一值逐字节不同，需刷
         insertDevice("u1", "AA:BB:CC:DD:EE:99");
-        // 32 位伪 MAC 正则不匹配，原样不动，和 Java 那边 normalizeDeviceId 一致
+        // 32 位伪 MAC 不匹配正则，原样不动
         insertDevice("p1", "aabbccddeeff00112233445566778899");
 
         runMigration();
@@ -171,11 +165,10 @@ class MacAddressMigrationSqlTest {
     @Test
     @DisplayName("通讯录两列各自判重：owner 撞车不动 owner，target 照刷")
     void addressBookColumnsAreGuardedIndependently() throws SQLException {
-        // owner 有两种写法会撞，这两行的 owner 不动
+        // owner 撞车，整组不动
         insertBook("row1", "AA-BB-CC-DD-EE-01", "11-22-33-44-55-66");
         insertBook("row2", "aabbccddee01", "11:22:33:44:55:77");
-        // 这两行的 owner 各不相同，但 target 是同一台的两种写法：
-        // owner 照刷，target 整组不动
+        // owner 唯一、target 撞车：owner 刷，target 不动
         insertBook("row3", "22-22-33-44-55-88", "AA-BB-CC-DD-EE-02");
         insertBook("row4", "33-33-44-55-88-99", "aabbccddee02");
 
@@ -195,16 +188,16 @@ class MacAddressMigrationSqlTest {
     @Test
     @DisplayName("判重条件没了，通讯录会撞主键把整段迁移卡住")
     void withoutTheDuplicateGuardTheAddressBookWouldCollideOnItsPrimaryKey() throws SQLException {
-        // 主键是 (owner, target)，两行得撞在这一对上：owner 和 target 都归一成同一个值
+        // 两行 owner 和 target 都归一成同一个值，撞主键
         insertBook("row1", "AA-BB-CC-DD-EE-01", "11-22-33-44-55-66");
         insertBook("row2", "aabbccddee01", "112233445566");
 
-        // 从真脚本上把判重摘掉再跑。脚本里已经没判重的话替换就是空操作，
-        // 跑的还是没有保护的版本，这个用例照样成立
+        // 从真脚本摘掉判重再跑，验证没有判重时会撞主键
         String unguarded = readChangelog("202610231200.sql")
-                .replace("\nJOIN cnt ON cnt.`nmac` = norm.`nmac`\n", "\n")
-                .replace("\nJOIN cnt ON cnt.`ntmac` = norm.`ntmac`\n", "\n")
-                .replace("WHERE cnt.`n` = 1", "WHERE 1 = 1");
+                .replace("WHERE c.`n` = 1\n  AND BINARY s.`mac_address` <> BINARY s.`nmac`;",
+                        "WHERE BINARY s.`mac_address` <> BINARY s.`nmac`;")
+                .replace("WHERE c.`n` = 1\n  AND BINARY s.`target_mac` <> BINARY s.`ntmac`;",
+                        "WHERE BINARY s.`target_mac` <> BINARY s.`ntmac`;");
 
         SQLException failure = assertThrows(SQLException.class, () -> run(unguarded));
 
@@ -251,7 +244,30 @@ class MacAddressMigrationSqlTest {
                 "整段迁移一行没动时漏刷检查要全报出来，不然迁移只做了一半没人知道");
     }
 
-    /** 按 Liquibase 的 sqlFile 那样读脚本：去注释，按分号切，在一个事务里逐句执行 */
+    @Test
+    @DisplayName("UPDATE 被静默跳过时，脚本自带的回读校验会报错让迁移回滚")
+    void skippedUpdateIsCaughtByTheBuiltInCheck() throws SQLException {
+        insertDevice("d1", "AA-BB-CC-DD-EE-01");
+        insertDevice("d2", "aabbccddee01");
+        insertDevice("x1", "11-22-33-44-55-66");
+
+        // 把单表 UPDATE 换成空操作，模拟静默漏刷
+        String skipped = readChangelog("202610231200.sql")
+                .replace("""
+                        UPDATE `ai_device` d
+                        SET d.`mac_address` = (
+                            SELECT u.`nmac` FROM `tmp_ai_device_norm_update` u WHERE u.`id` = d.`id`
+                        )
+                        WHERE d.`id` IN (SELECT k.`id` FROM `tmp_ai_device_norm_keys` k);""",
+                        "SELECT 1;");
+        assertFalse(skipped.contains("UPDATE `ai_device` d"), "替换没生效，测的还是原脚本");
+
+        SQLException failure = assertThrows(SQLException.class, () -> run(skipped));
+
+        assertEquals("23000", failure.getSQLState(), "漏刷该由末尾的校验撞主键报错：" + failure.getMessage());
+    }
+
+    /** 按 Liquibase sqlFile 方式执行：去注释、按分号切、同一事务内逐句跑 */
     private void runMigration() throws SQLException {
         run(readChangelog("202610231200.sql"));
     }
@@ -276,7 +292,7 @@ class MacAddressMigrationSqlTest {
                 .formatted(SCHEMA, id, mac));
     }
 
-    /** alias 放行标识，mac_address 刷完就变了，靠它才找得到原来那一行 */
+    /** alias 作为行标识，mac_address 刷完后靠它定位 */
     private void insertBook(String rowTag, String mac, String target) throws SQLException {
         execute(("INSERT INTO `%s`.`ai_device_address_book` (`mac_address`, `target_mac`, `alias`)"
                 + " VALUES ('%s', '%s', '%s')").formatted(SCHEMA, mac, target, rowTag));
@@ -339,13 +355,7 @@ class MacAddressMigrationSqlTest {
         }
     }
 
-    /**
-     * 把脚本里注释掉的那段排查 SQL 整条取出来
-     *
-     * <p>
-     * 脚本里那一段是给人手工跑的，跑不走就等于没写。取出来在真库上执行一遍，
-     * 段里的 SQL 坏了、引用了不存在的列，这里会直接报错
-     */
+    /** 取出脚本里注释掉的排查 SQL，在真库上执行以验证可用 */
     private static String diagnostic(String marker) {
         List<String> collected = new ArrayList<>();
         boolean inBlock = false;
@@ -364,7 +374,7 @@ class MacAddressMigrationSqlTest {
             }
             String body = line.stripLeading().substring(2).strip();
             if (collected.isEmpty() && !body.startsWith("SELECT")) {
-                // 说明文字，去掉行首的 -- 之后就不是注释了，不能拼进语句里
+                // 跳过说明文字，只取 SELECT 语句
                 continue;
             }
             collected.add(body);
