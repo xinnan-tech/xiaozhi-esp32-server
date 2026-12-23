@@ -215,10 +215,45 @@ class LLMProvider(OpenAIProvider):
         self.read_timeout = float(config.get("read_timeout", 300))
         self.extra_body_cfg = config.get("extra_body") or {}
 
-    def _stream_events(self, dialogue, out: queue.Queue) -> None:
+        # Reaproveitamento da sessão/conversa do Hermes (que guarda o histórico
+        # do lado dele por `conversation` id). Opções de `conversation_mode`:
+        #   "device"      -> <prefixo>-<device_id> (memória contínua por aparelho)
+        #   "daily"       -> <prefixo>-YYYY-MM-DD (mesmo contexto durante o dia)
+        #   "fixed"       -> usa `conversation` do extra_body como está (perpétuo)
+        #   outro/ausente -> comportamento padrão (sem reescrever o conversation)
+        # `conversation_prefix` define o prefixo (default: "sophia").
+        self.conversation_mode = (config.get("conversation_mode") or "").strip().lower()
+        self.conversation_prefix = config.get("conversation_prefix") or "sophia"
+        # Sinaliza ao connection.py que este provider aceita device_id em response().
+        self.wants_device_id = self.conversation_mode == "device"
+
+    def _conversation_id(self, device_id=None):
+        """Resolve o `conversation` id conforme conversation_mode (None = não setar).
+
+        - "device": <prefixo>-<device_id> (sanitizado). Sem device_id, cai no
+          `conversation` do extra_body se houver; senão não seta (deixa padrão).
+        - "daily":  <prefixo>-YYYY-MM-DD.
+        - outros:   None (comportamento padrão; extra_body decide).
+        """
+        if self.conversation_mode == "device":
+            if device_id:
+                safe = re.sub(r"[^A-Za-z0-9_-]", "-", str(device_id))
+                return f"{self.conversation_prefix}-{safe}"
+            return self.extra_body_cfg.get("conversation")  # fallback fixo
+        if self.conversation_mode == "daily":
+            import time as _time
+
+            today = _time.strftime("%Y-%m-%d", _time.localtime())
+            return f"{self.conversation_prefix}-{today}"
+        return None
+
+    def _stream_events(self, dialogue, out: queue.Queue, device_id=None) -> None:
         """Reader thread: put ("text", str) / ("tool", (name, label)) / ("done", err) on out."""
         body = {"model": self.model_name, "messages": dialogue, "stream": True}
         body.update(self.extra_body_cfg)
+        conversation = self._conversation_id(device_id)
+        if conversation:
+            body["conversation"] = conversation
         url = self.base_url.rstrip("/") + "/chat/completions"
         headers = {"Authorization": f"Bearer {self.api_key}"}
         error = None
@@ -257,7 +292,7 @@ class LLMProvider(OpenAIProvider):
             error = exc
         out.put(("done", error))
 
-    def _respond(self, session_id, dialogue):
+    def _respond(self, session_id, dialogue, device_id=None):
         dialogue = strip_progress(self.normalize_dialogue(dialogue))
         request = next((m.get("content") for m in reversed(dialogue) if m.get("role") == "user"), "")
         request = request if isinstance(request, str) else ""
@@ -270,7 +305,7 @@ class LLMProvider(OpenAIProvider):
         # Spoken-update state for this request: ack, per-kind tool lines, "still working" lines.
         state = {"started": now, "last_spoken": now, "acked": False, "said": set(), "stills": 0}
         result = {"answer": "", "tools": 0}
-        yield from self._run(dialogue, request, state, result)
+        yield from self._run(dialogue, request, state, result, device_id=device_id)
         yield from self._park_if_approval(session_id, request, state, result)
 
     def _park_if_approval(self, session_id, request, state, result):
@@ -312,12 +347,14 @@ class LLMProvider(OpenAIProvider):
         yield from self._run(None, parked["request"], state, result, out=parked["out"])
         yield from self._park_if_approval(session_id, parked["request"], state, result)
 
-    def _run(self, dialogue, request, state, result, out=None):
+    def _run(self, dialogue, request, state, result, out=None, device_id=None):
         """Stream one Hermes turn (or continue a parked one); record its answer text and tool
         count in ``result``, and the approval event if the turn stops to ask for one."""
         if out is None:
             out = queue.Queue()
-            threading.Thread(target=self._stream_events, args=(dialogue, out), daemon=True).start()
+            threading.Thread(
+                target=self._stream_events, args=(dialogue, out, device_id), daemon=True
+            ).start()
         result["out"] = out
         answering = False
         thinking = False  # inside <think>...</think>
@@ -387,9 +424,9 @@ class LLMProvider(OpenAIProvider):
                 yield text
 
     def response(self, session_id, dialogue, **kwargs):
-        yield from self._respond(session_id, dialogue)
+        yield from self._respond(session_id, dialogue, device_id=kwargs.get("device_id"))
 
     def response_with_functions(self, session_id, dialogue, functions=None, **kwargs):
         # Hermes runs its own tools; xiaozhi's local functions are not offered to it.
-        for text in self._respond(session_id, dialogue):
+        for text in self._respond(session_id, dialogue, device_id=kwargs.get("device_id")):
             yield text, None

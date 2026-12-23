@@ -1314,6 +1314,13 @@ class ConnectionHandler:
                 {"cancel_check": lambda: self._turn_cancelled(current_sentence_id)}
                 if getattr(self.llm, "supports_cancel_check", False) else {}
             )
+            # Expõe o device_id só a providers que declaram aceitá-lo
+            # (ex.: Hermes, para persistir a conversa por dispositivo). Evita
+            # quebrar providers cujo response() não aceita **kwargs.
+            if getattr(self.llm, "wants_device_id", False) and getattr(
+                self, "device_id", None
+            ):
+                cancel_kwargs["device_id"] = self.device_id
             if self.intent_type == "function_call" and functions is not None:
                 # 使用支持functions的streaming接口
                 llm_responses = self.llm.response_with_functions(
