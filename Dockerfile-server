@@ -1,5 +1,8 @@
 # 生产镜像，仅包含应用代码
-FROM ghcr.io/xinnan-tech/xiaozhi-esp32-server:server-base
+# A imagem base pode ser sobrescrita via build-arg SERVER_BASE_IMAGE
+# (ex.: o mirror NJU quando ghcr.io está bloqueado).
+ARG SERVER_BASE_IMAGE=ghcr.io/xinnan-tech/xiaozhi-esp32-server:server-base
+FROM ${SERVER_BASE_IMAGE}
 
 COPY main/xiaozhi-server .
 

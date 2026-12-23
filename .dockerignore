@@ -5,3 +5,14 @@ __pycache__
 Dockerfile
 tmp/
 data/
+
+# Local runtime state (deploy-local) — heavy, never needed in build context
+deploy-local/models/
+deploy-local/mysql/
+deploy-local/data/
+deploy-local/uploadfile/
+
+# Build artifacts / dependencies
+**/node_modules/
+**/target/
+**/dist/
