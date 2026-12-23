@@ -1,23 +1,23 @@
-"""ASR provider (extensão) para o Qwen-Audio ASR via endpoint HTTP nativo.
+"""ASR provider for Qwen-Audio ASR over the native multimodal HTTP endpoint.
 
-Diferente do provider `qwen3_asr_flash` do upstream — que usa o SDK `dashscope`
-e sobe o áudio por OSS (upload-certificate) —, este fala diretamente com o
-endpoint multimodal nativo por HTTP, enviando o áudio em base64 inline. Isso é
-necessário para workspaces dedicados do Model Studio (ex.: token-plan em
-`*.maas.aliyuncs.com`), onde o fluxo de upload do SDK não funciona.
+Unlike the `qwen3_asr_flash` provider (which uses the `dashscope` SDK and uploads
+audio to OSS via an upload-certificate), this talks to the native
+multimodal-generation endpoint over HTTP and sends the audio as an inline base64
+data URI. That upload-certificate flow does not work on dedicated Model Studio
+workspaces (e.g. a token-plan at `*.maas.aliyuncs.com`); the inline form does.
 
-Config (data/.config.yaml, sob a entrada ASR):
+Config (data/.config.yaml, under the ASR entry):
 
     type: qwen_asr_intl
-    api_key: <sua chave do Model Studio>
-    model_name: qwen-audio-3.0-asr-flash
+    api_key: <your Model Studio API key>
+    model_name: qwen-audio-3.0-asr-flash   # or qwen3-asr-flash
     base_url: https://<workspace>.ap-southeast-1.maas.aliyuncs.com/api/v1
-    language: pt          # vira language_hints: ["pt"]
+    language: en          # becomes language_hints: ["en"]
     sample_rate: 16000
     enable_itn: true
 
-Como é um arquivo novo (padrão plugin drop-in do xiaozhi), não modifica nenhum
-código do upstream e não gera conflito ao atualizar a base.
+It is a new provider file (xiaozhi's drop-in plugin pattern), so it does not
+modify any upstream code.
 """
 
 import os
@@ -33,9 +33,9 @@ from core.providers.asr.dto.dto import InterfaceType
 tag = __name__
 logger = setup_logging()
 
-# Endpoint multimodal nativo (DashScope). O token-plan usa um workspace
-# dedicado (ex.: token-plan.ap-southeast-1.maas.aliyuncs.com); contas China
-# usam dashscope.aliyuncs.com e internacionais dashscope-intl.aliyuncs.com.
+# Native multimodal endpoint (DashScope). A token-plan uses a dedicated
+# workspace (e.g. token-plan.ap-southeast-1.maas.aliyuncs.com); China accounts
+# use dashscope.aliyuncs.com and international ones dashscope-intl.aliyuncs.com.
 _DEFAULT_BASE_URL = "https://dashscope.aliyuncs.com/api/v1"
 _GENERATION_PATH = "/services/aigc/multimodal-generation/generation"
 
@@ -43,26 +43,26 @@ _GENERATION_PATH = "/services/aigc/multimodal-generation/generation"
 class ASRProvider(ASRProviderBase):
     def __init__(self, config: dict, delete_audio_file: bool):
         super().__init__()
-        # Áudio enviado como arquivo; saída de texto não-stream.
+        # Audio sent as a file; non-streaming text output.
         self.interface_type = InterfaceType.NON_STREAM
 
         self.api_key = config.get("api_key")
         if not self.api_key:
-            raise ValueError("qwen_asr_intl requer api_key")
+            raise ValueError("qwen_asr_intl requires api_key")
 
         self.model_name = config.get("model_name", "qwen3-asr-flash")
         self.output_dir = config.get("output_dir", "./audio_output")
         self.delete_audio_file = delete_audio_file
 
-        # base_url do endpoint HTTP nativo. Aceita:
-        #   - base_url / base_http_api_url explícito (ex.: workspace token-plan)
+        # base_url of the native HTTP endpoint. Accepts:
+        #   - explicit base_url / base_http_api_url (e.g. a token-plan workspace)
         #   - region: international  -> dashscope-intl
         base_url = config.get("base_url") or config.get("base_http_api_url")
         if not base_url and config.get("region") in ("international", "intl"):
             base_url = "https://dashscope-intl.aliyuncs.com/api/v1"
         self.base_url = (base_url or _DEFAULT_BASE_URL).rstrip("/")
 
-        # Dica de idioma (language_hints). Aceita string única ("pt") ou lista.
+        # Language hint (language_hints). Accepts a single string ("en") or a list.
         lang = config.get("language")
         if isinstance(lang, str):
             self.language_hints = [lang]
@@ -85,7 +85,7 @@ class ASRProvider(ASRProviderBase):
     async def speech_to_text(
         self, opus_data: List[bytes], session_id: str, artifacts=None
     ) -> Tuple[Optional[str], Optional[str]]:
-        """Converte o áudio em texto via endpoint multimodal nativo."""
+        """Convert audio to text via the native multimodal endpoint."""
         file_path = None
         try:
             if artifacts is None:
@@ -142,7 +142,7 @@ class ASRProvider(ASRProviderBase):
 
             data = resp.json()
             output = data.get("output", {}) or {}
-            # A resposta pode vir como output.text ou output.sentence.text
+            # The response may arrive as output.text or output.sentence.text
             text = output.get("text")
             if not text:
                 sentence = output.get("sentence") or {}
