@@ -330,7 +330,10 @@ async def send_stt_message(conn: "ConnectionHandler", text):
     """发送 STT 状态消息"""
     end_prompt_str = conn.config.get("end_prompt", {}).get("prompt")
     if end_prompt_str and end_prompt_str == text:
-        await send_tts_message(conn, "start")
+        # jarvis-desk-bot: falling "tung" before sleep; returns once it has played.
+        from core.handle.chimes import play_chime
+        if not await play_chime(conn, "end"):
+            await send_tts_message(conn, "start")
         return
 
     # 解析JSON格式，提取实际的用户说话内容

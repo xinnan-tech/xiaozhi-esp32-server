@@ -29,8 +29,18 @@ from core.utils.util import (
 TAG = __name__
 _wakeup_logger = setup_logging()
 
+# 唤醒词回复的默认配置（中文），当 config 未提供 wakeup_words_response 时作为回退，
+# 保持与上游一致的默认行为。可在 config 的 wakeup_words_response 下覆盖：
+#   wakeup_words_response:
+#     refresh_time: 10
+#     default_text: "我在这里哦！"   # 短唤醒回复的文本
+#     audio_file: "config/assets/wakeup_words_short.wav"  # 短唤醒回复的音频文件
+#     responses:                      # 生成唤醒回复音频时随机挑选的文本列表
+#       - "..."
 WAKEUP_CONFIG = {
     "refresh_time": 10,
+    "default_text": "我在这里哦！",
+    "audio_file": "config/assets/wakeup_words_short.wav",
     "responses": [
         "我一直都在呢，您请说。",
         "在的呢，请随时吩咐我。",
@@ -43,6 +53,28 @@ WAKEUP_CONFIG = {
         "我在这里，等候您的指令。",
     ],
 }
+
+
+def _wakeup_cfg(conn, key):
+    """读取唤醒词回复配置，优先用 config.wakeup_words_response，否则回退到默认值。
+
+    conn 为 None 时（如启动预热阶段无连接上下文）回退到全局缓存的配置。
+    """
+    override = {}
+    try:
+        if conn is not None:
+            override = conn.config.get("wakeup_words_response") or {}
+        else:
+            from core.utils.cache.manager import cache_manager, CacheType
+
+            cfg = cache_manager.get(CacheType.CONFIG, "main_config") or {}
+            override = cfg.get("wakeup_words_response") or {}
+    except Exception:
+        override = {}
+    value = override.get(key)
+    if value in (None, "", []):
+        return WAKEUP_CONFIG[key]
+    return value
 
 # 创建全局的唤醒词配置管理器
 wakeup_words_config = WakeupWordsConfig()
@@ -123,9 +155,9 @@ async def checkWakeupWords(conn: "ConnectionHandler", text):
     if not response or not response.get("file_path"):
         response = {
             "voice": "default",
-            "file_path": "config/assets/wakeup_words_short.wav",
+            "file_path": _wakeup_cfg(conn, "audio_file"),
             "time": 0,
-            "text": "我在这里哦！",
+            "text": _wakeup_cfg(conn, "default_text"),
         }
 
     # 按连接格式取帧：pcm 出 conn.sample_rate 裸流，opus 出 opus 帧
@@ -144,7 +176,7 @@ async def checkWakeupWords(conn: "ConnectionHandler", text):
     asyncio.create_task(_finish_wakeup_reply(conn))
 
     # 检查是否需要更新唤醒词回复
-    if time.time() - response.get("time", 0) > WAKEUP_CONFIG["refresh_time"]:
+    if time.time() - response.get("time", 0) > _wakeup_cfg(conn, "refresh_time"):
         if not _wakeup_response_lock.locked():
             asyncio.create_task(wakeupWordsResponse(conn))
     return True
@@ -169,8 +201,8 @@ async def wakeupWordsResponse(conn: "ConnectionHandler"):
         if not await _wakeup_response_lock.acquire():
             return
 
-        # 从预定义回复列表中随机选择一个回复
-        result = random.choice(WAKEUP_CONFIG["responses"])
+        # 从预定义回复列表中随机选择一个回复（优先 config，回退默认）
+        result = random.choice(_wakeup_cfg(conn, "responses"))
         if not result or len(result) == 0:
             return
 
@@ -211,7 +243,7 @@ async def preheat_wakeup_audio_cache():
     """启动时预热唤醒词音频的 16k Opus 缓存（PCM 采样率未知，首次现解码）"""
     # tts 未初始化，按常见音色预热
     preheat_voices = ["default", "female-shaonv", "male-qn-jingying"]
-    fallback_path = "config/assets/wakeup_words_short.wav"
+    fallback_path = _wakeup_cfg(None, "audio_file")
     for voice in preheat_voices:
         file_path = fallback_path
         try:

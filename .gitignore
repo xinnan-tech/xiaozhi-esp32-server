@@ -194,3 +194,6 @@ uploadfile
 !main/manager-mobile/**/*.json
 !main/xiaozhi-server/**/*.json
 !main/test-voice/**/*.json
+
+# Local runtime dir for the PT-BR desk-robot deployment (holds secrets/state).
+deploy-local/
