@@ -18,7 +18,7 @@ def test_fallback_to_defaults_when_no_config():
 
 
 def test_defaults_are_the_upstream_chinese_values():
-    # garante que o fallback preserva o comportamento original do upstream
+    # ensure the fallback preserves the original upstream behavior
     assert WAKEUP_CONFIG["default_text"] == "我在这里哦！"
     assert "config/assets/wakeup_words_short.wav" == WAKEUP_CONFIG["audio_file"]
     assert any("在" in r or "您" in r for r in WAKEUP_CONFIG["responses"])
@@ -28,21 +28,21 @@ def test_config_overrides_are_used():
     conn = SimpleNamespace(
         config={
             "wakeup_words_response": {
-                "default_text": "Estou aqui!",
-                "responses": ["Oi", "Pode falar"],
+                "default_text": "I'm here!",
+                "responses": ["Hi", "Go ahead"],
                 "refresh_time": 30,
-                "audio_file": "config/assets/wakeup_words_short_ptbr.wav",
+                "audio_file": "config/assets/custom_wakeup.wav",
             }
         }
     )
-    assert _wakeup_cfg(conn, "default_text") == "Estou aqui!"
-    assert _wakeup_cfg(conn, "responses") == ["Oi", "Pode falar"]
+    assert _wakeup_cfg(conn, "default_text") == "I'm here!"
+    assert _wakeup_cfg(conn, "responses") == ["Hi", "Go ahead"]
     assert _wakeup_cfg(conn, "refresh_time") == 30
-    assert _wakeup_cfg(conn, "audio_file") == "config/assets/wakeup_words_short_ptbr.wav"
+    assert _wakeup_cfg(conn, "audio_file") == "config/assets/custom_wakeup.wav"
 
 
 def test_empty_or_missing_values_fall_back_per_key():
-    # bloco presente mas com chaves vazias/ausentes -> cada chave cai no default
+    # block present but with empty/missing keys -> each key falls back to default
     conn = SimpleNamespace(
         config={"wakeup_words_response": {"default_text": "", "responses": []}}
     )
@@ -52,17 +52,17 @@ def test_empty_or_missing_values_fall_back_per_key():
 
 
 def test_conn_none_reads_global_config_cache(monkeypatch):
-    """Sem conn (preheat no startup), lê wakeup_words_response do cache global."""
+    """Without a conn (startup preheat), read wakeup_words_response from the cache."""
     import core.utils.cache.manager as cache_mod
 
-    fake = {"wakeup_words_response": {"audio_file": "x/ptbr.wav"}}
+    fake = {"wakeup_words_response": {"audio_file": "x/custom.wav"}}
 
     class _CM:
         def get(self, _type, _key):
             return fake
 
     monkeypatch.setattr(cache_mod, "cache_manager", _CM())
-    assert _wakeup_cfg(None, "audio_file") == "x/ptbr.wav"
+    assert _wakeup_cfg(None, "audio_file") == "x/custom.wav"
 
 
 def test_conn_none_falls_back_when_cache_empty(monkeypatch):
