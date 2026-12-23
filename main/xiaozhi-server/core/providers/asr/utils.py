@@ -1,11 +1,15 @@
-"""ASR provider 共用工具：构建期 stdout 抓取、FunASR 结果解析。"""
+"""ASR provider 共用工具：构建期 stdout 抓取、FunASR 结果解析、阿里云 Token 刷新。"""
 
 import io
 import re
 import sys
 import threading
+import time
+from datetime import datetime
 
 from config.logger import setup_logging
+from core.providers.asr.http_client import TOKEN_TIMEOUT
+from core.utils.aliyun_token import AccessToken
 
 TAG = __name__
 logger = setup_logging()
@@ -158,3 +162,35 @@ def lang_tag_filter(text: str) -> dict:
     #     result["event"] = EVENT_EMOJI_MAP[event]
 
     return result
+
+
+class AliyunTokenMixin:
+    async def _refresh_token(self):
+        """刷新Token并记录过期时间"""
+        url = AccessToken.build_token_url(self.access_key_id, self.access_key_secret)
+        client = await self._get_http_client()
+        response = await client.get(url, timeout=TOKEN_TIMEOUT)
+        if not response.is_success:
+            raise ValueError(
+                f"获取Token失败: HTTP {response.status_code} {response.text[:200]}"
+            )
+        token_info = response.json()["Token"]
+        expire_str = str(token_info["ExpireTime"]).strip()
+        if expire_str.isdigit():
+            expire_time = datetime.fromtimestamp(int(expire_str))
+        else:
+            expire_time = datetime.strptime(expire_str, "%Y-%m-%dT%H:%M:%SZ")
+        # 全部解析成功后再一次性写入，避免失败时留下有 token 无过期时间的中间态
+        self.token = token_info["Id"]
+        self.expire_time = expire_time.timestamp() - 60
+
+    async def prepare(self):
+        """连接初始化时预取 Token，凭证错误可在初始化阶段暴露"""
+        if self.access_key_id and self.access_key_secret and (
+            not self.token or self._is_token_expired()
+        ):
+            await self._refresh_token()
+
+    def _is_token_expired(self):
+        """检查Token是否过期；无过期时间的长期 Token 不刷新"""
+        return bool(self.expire_time and time.time() > self.expire_time)

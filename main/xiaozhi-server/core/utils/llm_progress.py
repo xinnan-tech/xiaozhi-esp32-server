@@ -30,42 +30,49 @@ def has_progress(item):
 
 
 def watch_stream(open_stream, config, slots, stale):
+    """Keep the original stream and close contract when deadlines are disabled."""
     settings = config.get("llm_progress_timeout")
     if not settings:
-        yield from open_stream()
-        return
+        return open_stream(stale)
+    return _read_with_deadlines(open_stream, settings, slots, stale)
+
+
+def _read_with_deadlines(open_stream, settings, slots, stale):
     if stale():
-        raise StreamTimeout("obsolete chat turn")
+        return
     first = float(settings.get("first", 8))
     idle = float(settings.get("idle", 15))
     if not all(math.isfinite(t) and t > 0 for t in (first, idle)):
         raise ValueError("llm_progress_timeout requires positive finite seconds")
-    if not slots.acquire(blocking=False):
-        raise StreamTimeout("previous model readers still running")
+
     stopped = threading.Event()
+    demand = threading.Event()
     inbox = queue.Queue(maxsize=1)
 
-    def send(event):
-        while not stopped.is_set():
-            try:
-                inbox.put(event, timeout=0.05)
-                return True
-            except queue.Full:
-                continue
-        return False
+    def cancelled():
+        return stopped.is_set() or stale()
 
     def read():
+        # Only this thread opens, advances and closes the provider iterator.
         source = None
         try:
-            source = open_stream()
-            if stopped.is_set():
+            if cancelled():
                 return
-            for item in source:
-                if not send(("item", item)):
+            source = open_stream(cancelled)
+            iterator = iter(source)
+            while not cancelled():
+                demand.wait()
+                demand.clear()
+                if cancelled():
                     return
-            send(("end", None))
+                try:
+                    item = next(iterator)
+                except StopIteration:
+                    inbox.put_nowait(("end", None, time.monotonic()))
+                    return
+                inbox.put_nowait(("item", item, time.monotonic()))
         except Exception as exc:
-            send(("error", exc))
+            inbox.put_nowait(("error", exc, time.monotonic()))
         finally:
             try:
                 if hasattr(source, "close"):
@@ -74,26 +81,42 @@ def watch_stream(open_stream, config, slots, stale):
                 slots.release()
 
     deadline = time.monotonic() + first
+    # A stalled synchronous read cannot be forcibly cancelled. Bound outstanding
+    # readers and give cooperatively cancelled ones time to release their slot.
+    while not slots.acquire(blocking=False):
+        if stale():
+            return
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise StreamTimeout("previous model readers still running")
+        if slots.acquire(timeout=min(remaining, 0.05)):
+            break
+
     try:
         threading.Thread(target=copy_context().run, args=(read,), daemon=True).start()
     except Exception:
         slots.release()
         raise
+
     started = False
     try:
-        while True:
+        while not stale():
+            # Pull one item at a time. Time spent processing the previous yield
+            # (including TTS backpressure) isn't part of the model's budget.
+            demand.set()
+            while not stale():
+                timeout = max(0, min(deadline - time.monotonic(), 0.05))
+                try:
+                    kind, item, arrived = inbox.get(timeout=timeout)
+                    break
+                except queue.Empty:
+                    if time.monotonic() >= deadline:
+                        raise StreamTimeout("idle stream" if started else "no first response")
+            else:
+                return
             if stale():
-                raise StreamTimeout("obsolete chat turn")
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise StreamTimeout("idle stream" if started else "no first response")
-            try:
-                kind, item = inbox.get(timeout=min(remaining, 0.1))
-            except queue.Empty:
-                continue
-            if stale():
-                raise StreamTimeout("obsolete chat turn")
-            if time.monotonic() >= deadline:
+                return
+            if arrived > deadline:
                 raise StreamTimeout("idle stream" if started else "no first response")
             if kind == "error":
                 raise item
@@ -101,9 +124,12 @@ def watch_stream(open_stream, config, slots, stale):
                 if not started:
                     raise StreamTimeout("stream ended without content")
                 return
+            remaining = deadline - arrived
             if has_progress(item):
                 started = True
-                deadline = time.monotonic() + idle
+                remaining = idle
             yield item
+            deadline = time.monotonic() + remaining
     finally:
         stopped.set()
+        demand.set()
