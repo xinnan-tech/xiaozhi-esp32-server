@@ -348,6 +348,10 @@ public class AgentSnapshotServiceImpl extends BaseServiceImpl<AgentSnapshotDao, 
         data.setSummaryMemory(agent.getSummaryMemory());
         data.setLangCode(agent.getLangCode());
         data.setLanguage(agent.getLanguage());
+        // 快照恒写非null：null保留给旧格式缺字段（恢复时保留现值），空列表表示无禁用
+        data.setMcpServerDisabledTools(agent.getMcpServerDisabledTools() == null ? Map.of() : agent.getMcpServerDisabledTools());
+        data.setMcpEndpointDisabledTools(
+                agent.getMcpEndpointDisabledTools() == null ? List.of() : agent.getMcpEndpointDisabledTools());
         data.setSort(agent.getSort());
         data.setFunctions(toFunctionInfo(agent.getFunctions()));
         data.setContextProviders(getContextProviders(agent.getId()));
@@ -458,6 +462,7 @@ public class AgentSnapshotServiceImpl extends BaseServiceImpl<AgentSnapshotDao, 
             case CONTEXT_PROVIDERS -> normalizeJsonList((List<?>) value);
             case CORRECT_WORD_FILE_IDS -> normalizeStringList((List<String>) value);
             case TAG_NAMES -> normalizeStringList((List<String>) value);
+            case MCP_SERVER_DISABLED_TOOLS -> value == null ? Map.of() : new TreeMap<>((Map<String, ?>) value);
             case SUMMARY_MEMORY -> normalizeBlankText(value);
             default -> value;
         };
@@ -776,6 +781,9 @@ public class AgentSnapshotServiceImpl extends BaseServiceImpl<AgentSnapshotDao, 
             return null;
         }
         AgentSnapshotDataDTO copy = parseSnapshotData(JsonUtils.toJsonString(target));
+        if (copy.getMcpServerDisabledTools() == null && current != null) {
+            copy.setMcpServerDisabledTools(current.getMcpServerDisabledTools());
+        }
         Map<String, AgentUpdateDTO.FunctionInfo> currentFunctions = nullToEmpty(current == null ? null : current.getFunctions())
                 .stream()
                 .filter(function -> function != null && StringUtils.isNotBlank(function.getPluginId()))

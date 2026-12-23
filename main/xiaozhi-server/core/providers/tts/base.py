@@ -7,13 +7,13 @@ import asyncio
 import threading
 import traceback
 
-from core.utils import p3
 from datetime import datetime
 from core.utils import textUtils
 from typing import Callable, Any, Optional
 from abc import ABC, abstractmethod
 from config.logger import setup_logging
 from core.utils import opus_encoder_utils
+from core.utils import pcm_encoder_utils
 from core.utils.tts import MarkdownCleaner, convert_percentage_to_range
 from core.utils.output_counter import add_device_output
 from core.handle.reportHandle import enqueue_tts_report
@@ -105,7 +105,6 @@ class TTSProviderBase(ABC):
             ";",
             "：",
         )
-        self.tts_stop_request = False
         self.processed_chars = 0
         self.is_first_sentence = True
 
@@ -115,14 +114,52 @@ class TTSProviderBase(ABC):
             f"tts-{datetime.now().date()}@{uuid.uuid4().hex}{extension}",
         )
 
-    def handle_opus(self, opus_data: bytes):
-        logger.bind(tag=TAG).debug(f"推送数据到队列里面帧数～～ {len(opus_data)}")
-        self.tts_audio_queue.put((SentenceType.MIDDLE, opus_data, None, getattr(self, 'current_sentence_id', None)))
+    def is_turn_active(self, sentence_id):
+        """轮次是否仍有效：未被打断且未换轮。"""
+        return not self.conn.client_abort and sentence_id == self.conn.sentence_id
+
+    def opus_handler_for_sentence(self, sentence_id):
+        """捕获来源轮次，编码回调不得用共享 ID 给旧音频重新贴标签。"""
+        def handle(opus_data):
+            if not self.is_turn_active(sentence_id):
+                return
+            self.tts_audio_queue.put((SentenceType.MIDDLE, opus_data, None, sentence_id))
+
+        return handle
 
     def handle_audio_file(self, file_audio: bytes, text):
         self.before_stop_play_files.append((file_audio, text))
 
+    def output_is_opus(self) -> bool:
+        return getattr(self.conn, "audio_format", "opus") != "pcm"
+
+    def _new_encoder(self):
+        """按连接格式新建编码器（需要独立状态时代替共享 opus_encoder）"""
+        rate = getattr(self.conn, "sample_rate", 24000)
+        if self.output_is_opus():
+            return opus_encoder_utils.OpusEncoderUtils(
+                sample_rate=rate, channels=1, frame_size_ms=60
+            )
+        return pcm_encoder_utils.PcmFrameEncoder(
+            sample_rate=rate, channels=1, frame_size_ms=60
+        )
+
+    def ensure_encoder(self):
+        """按连接格式/采样率返回编码器，未变化则复用；采样率取 conn.sample_rate"""
+        rate = getattr(self.conn, "sample_rate", 24000)
+        encoder = getattr(self, "opus_encoder", None)
+        if (
+            encoder is not None
+            and isinstance(encoder, pcm_encoder_utils.PcmFrameEncoder)
+            == (not self.output_is_opus())
+            and encoder.sample_rate == rate
+        ):
+            return encoder
+        self.opus_encoder = self._new_encoder()
+        return self.opus_encoder
+
     def to_tts_stream(self, text, opus_handler: Callable[[bytes], None] = None) -> None:
+        self.ensure_encoder()
         # 保留原始文本用于显示/上报
         original_text = text
         text = MarkdownCleaner.clean_markdown(text)
@@ -141,10 +178,10 @@ class TTSProviderBase(ABC):
                         audio_bytes_to_data_stream(
                             audio_bytes,
                             file_type=self.audio_file_type,
-                            is_opus=True,
+                            is_opus=self.output_is_opus(),
                             callback=opus_handler,
                             sample_rate=self.conn.sample_rate,
-                            opus_encoder=self.opus_encoder,
+                            opus_encoder=None,
                         )
                         break
                     else:
@@ -193,6 +230,7 @@ class TTSProviderBase(ABC):
                 return None
     
     def to_tts(self, text):
+        self.ensure_encoder()
         # 保留原始文本用于日志/显示
         original_text = text
         text = MarkdownCleaner.clean_markdown(text)
@@ -209,9 +247,10 @@ class TTSProviderBase(ABC):
                         audio_bytes_to_data_stream(
                             audio_bytes,
                             file_type=self.audio_file_type,
-                            is_opus=True,
+                            is_opus=self.output_is_opus(),
                             callback=lambda data: audio_datas.append(data),
                             sample_rate=self.conn.sample_rate,
+                            opus_encoder=None,
                         )
                         return audio_datas
                     else:
@@ -272,8 +311,8 @@ class TTSProviderBase(ABC):
     def audio_to_opus_data_stream(
         self, audio_file_path, callback: Callable[[Any], Any] = None
     ):
-        """音频文件转换为Opus编码"""
-        return audio_to_data_stream(audio_file_path, is_opus=True, callback=callback, sample_rate=self.conn.sample_rate, opus_encoder=self.opus_encoder)
+        """音频文件转 Opus；编码器每次新建，避免与流式线程共用"""
+        return audio_to_data_stream(audio_file_path, is_opus=True, callback=callback, sample_rate=self.conn.sample_rate)
 
     def tts_one_sentence(
         self,
@@ -305,12 +344,8 @@ class TTSProviderBase(ABC):
 
     async def open_audio_channels(self, conn):
         self.conn = conn
-
-        # 根据conn的sample_rate创建编码器，如果子类已经创建则不覆盖（IndexTTS接口返回为24kHZ-待重采样处理）
-        if not hasattr(self, 'opus_encoder') or self.opus_encoder is None:
-            self.opus_encoder = opus_encoder_utils.OpusEncoderUtils(
-                sample_rate=conn.sample_rate, channels=1, frame_size_ms=60
-            )
+        # 双流线程直接引用，先建编码器
+        self.ensure_encoder()
 
         # tts 消化线程
         self.tts_priority_thread = threading.Thread(
@@ -377,27 +412,30 @@ class TTSProviderBase(ABC):
                 # 过滤旧消息：检查sentence_id是否匹配
                 if message.sentence_id != self.conn.sentence_id:
                     continue
+                opus_handler = self.opus_handler_for_sentence(message.sentence_id)
                 if message.sentence_type == SentenceType.FIRST:
                     self.current_sentence_id = message.sentence_id
-                    self.tts_stop_request = False
                     self.processed_chars = 0
                     self.tts_text_buff = []
                     self.is_first_sentence = True
                     self.tts_audio_first_sentence = True
+                    self.before_stop_play_files.clear()
                 elif ContentType.TEXT == message.content_type:
                     self.tts_text_buff.append(message.content_detail)
-                    segment_text = self._get_segment_text()
-                    if segment_text:
-                        self.to_tts_stream(segment_text, opus_handler=self.handle_opus)
+                    while True:
+                        segment_text = self._get_segment_text()
+                        if not segment_text:
+                            break
+                        self.to_tts_stream(segment_text, opus_handler=opus_handler)
                 elif ContentType.FILE == message.content_type:
-                    self._process_remaining_text_stream(opus_handler=self.handle_opus)
+                    self._process_remaining_text_stream(opus_handler=opus_handler)
                     tts_file = message.content_file
                     if tts_file and os.path.exists(tts_file):
                         self._process_audio_file_stream(
-                            tts_file, callback=self.handle_opus
+                            tts_file, callback=opus_handler
                         )
                 if message.sentence_type == SentenceType.LAST:
-                    self._process_remaining_text_stream(opus_handler=self.handle_opus)
+                    self._process_remaining_text_stream(opus_handler=opus_handler)
                     self.tts_audio_queue.put(
                         (message.sentence_type, [], message.content_detail, message.sentence_id)
                     )
@@ -431,6 +469,11 @@ class TTSProviderBase(ABC):
 
                 if self.conn.client_abort:
                     logger.bind(tag=TAG).debug("收到打断信号，跳过当前音频数据")
+                    enqueue_text, enqueue_audio = None, []
+                    continue
+
+                if sentence_id is not None and sentence_id != self.conn.sentence_id:
+                    # 丢弃旧轮残留时同步清理上报缓冲，防止混入下一轮上报
                     enqueue_text, enqueue_audio = None, []
                     continue
 
@@ -502,6 +545,24 @@ class TTSProviderBase(ABC):
     # 德语句子的切分只能靠“不平衡就顺延”保守处理（最终由 flush 兜底）。
     _CLOSERS = '」』”》）"»“】〉］]'
     _QUOTE_CHARS = "".join(ch for pair in _QUOTE_PAIRS for ch in pair)
+    # 数字内部的分隔符不是句末：1,280 / 1，280 的逗号，15：30 的冒号。
+    _NUMERIC_COMMAS = frozenset(",，")
+    _NUMERIC_COLONS = frozenset("：")
+
+    @classmethod
+    def _is_numeric_separator(cls, text: str, index: int) -> bool:
+        """数字里的逗号、冒号不能当断句点。
+
+        千分位（1,280、1，280）和时刻（15：30）要留在同一段里交给 TTS。
+        分隔符紧跟在数字后面、后一个字符还没到时也先不切，避免流式把
+        1,280 切成「1」；后一个字符到达后，只有数字才确认它是数字分隔符。
+        """
+        if index <= 0 or not text[index - 1].isdigit():
+            return False
+        ch = text[index]
+        if ch not in cls._NUMERIC_COMMAS and ch not in cls._NUMERIC_COLONS:
+            return False
+        return index + 1 >= len(text) or text[index + 1].isdigit()
 
     @classmethod
     def _quote_safe_cut(cls, text: str, pos: int, punctuations) -> int:
@@ -514,7 +575,9 @@ class TTSProviderBase(ABC):
             # 全文不含引号/括号：不存在未闭合引号，右引号也无需携带，候选位置必然安全
             return pos
         candidates = [pos] + [
-            i for i, ch in enumerate(text) if i > pos and ch in punctuations
+            i
+            for i, ch in enumerate(text)
+            if i > pos and ch in punctuations and not cls._is_numeric_separator(text, i)
         ]
         for candidate in candidates:
             end = candidate + 1
@@ -549,7 +612,6 @@ class TTSProviderBase(ABC):
         # 合并当前全部文本并处理未分割部分
         full_text = "".join(self.tts_text_buff)
         current_text = full_text[self.processed_chars :]  # 从未处理的位置开始
-        last_punct_pos = -1
 
         # 根据是否是第一句话选择不同的标点符号集合
         punctuations_to_use = (
@@ -558,17 +620,19 @@ class TTSProviderBase(ABC):
             else self.punctuations
         )
 
-        # 取每种标点最后出现位置的最早者作为切分点（与逐个 rfind 再取最小值等价）
-        last_seen = {}
+        # 取最早的合法句末作为切分点
+        first_punct_pos = -1
         for i, ch in enumerate(current_text):
-            if ch in punctuations_to_use:
-                last_seen[ch] = i
-        last_punct_pos = min(last_seen.values(), default=-1)
+            if ch in punctuations_to_use and not self._is_numeric_separator(
+                current_text, i
+            ):
+                first_punct_pos = i
+                break
 
         cut_pos = -1
-        if last_punct_pos != -1:
+        if first_punct_pos != -1:
             cut_pos = self._quote_safe_cut(
-                current_text, last_punct_pos, punctuations_to_use
+                current_text, first_punct_pos, punctuations_to_use
             )
         if cut_pos != -1:
             segment_text_raw = current_text[: cut_pos + 1]
@@ -581,10 +645,6 @@ class TTSProviderBase(ABC):
             if self.is_first_sentence:
                 self.is_first_sentence = False
 
-            return segment_text
-        elif self.tts_stop_request and current_text:
-            segment_text = current_text
-            self.is_first_sentence = True  # 重置标志
             return segment_text
         else:
             return None
@@ -599,8 +659,16 @@ class TTSProviderBase(ABC):
             callback: 文件处理函数
         """
         if tts_file.endswith(".p3"):
-            p3.decode_opus_from_file_stream(tts_file, callback=callback)
-        elif self.conn.audio_format == "pcm":
+            # .p3 内是 16k/60ms Opus 帧
+            with open(tts_file, "rb") as f:
+                audio_bytes_to_data_stream(
+                    f.read(),
+                    file_type="p3",
+                    is_opus=self.output_is_opus(),
+                    callback=callback,
+                    sample_rate=self.conn.sample_rate,
+                )
+        elif not self.output_is_opus():
             self.audio_to_pcm_data_stream(tts_file, callback=callback)
         else:
             self.audio_to_opus_data_stream(tts_file, callback=callback)
@@ -613,11 +681,16 @@ class TTSProviderBase(ABC):
         ):
             os.remove(tts_file)
 
-    def _process_before_stop_play_files(self):
+    def _process_before_stop_play_files(self, sentence_id=None):
+        sentence_id = sentence_id or getattr(self, 'current_sentence_id', None)
+        if sentence_id is not None and not self.is_turn_active(sentence_id):
+            # 过期待播文件一并清掉，否则残留到下一轮会以新轮次 ID 播出
+            self.before_stop_play_files.clear()
+            return
         for audio_datas, text in self.before_stop_play_files:
-            self.tts_audio_queue.put((SentenceType.MIDDLE, audio_datas, text, getattr(self, 'current_sentence_id', None)))
+            self.tts_audio_queue.put((SentenceType.MIDDLE, audio_datas, text, sentence_id))
         self.before_stop_play_files.clear()
-        self.tts_audio_queue.put((SentenceType.LAST, [], None, getattr(self, 'current_sentence_id', None)))
+        self.tts_audio_queue.put((SentenceType.LAST, [], None, sentence_id))
 
     def _process_remaining_text_stream(
         self, opus_handler: Callable[[bytes], None] = None
@@ -633,7 +706,8 @@ class TTSProviderBase(ABC):
             segment_text = textUtils.get_string_no_punctuation_or_emoji(remaining_text)
             if segment_text:
                 self.to_tts_stream(segment_text, opus_handler=opus_handler)
-                self.processed_chars += len(full_text)
+                # 本次只消费了 remaining_text，游标推进到已缓冲文本末尾
+                self.processed_chars += len(remaining_text)
                 return True
         return False
 
@@ -704,3 +778,6 @@ class TTSProviderBase(ABC):
     def reset_stream_state(self):
         """重置流式处理状态，用于会话开始时清理残留状态"""
         self._pending_prefix = ""
+        # 清理编码器中未满一帧的PCM残留
+        if getattr(self, "opus_encoder", None):
+            self.opus_encoder.reset_state()

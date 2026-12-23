@@ -113,8 +113,8 @@ export default {
         attachTerminalFailure(request, onTerminalFailure).send();
     },
     // 配置智能体
-    updateAgentConfig(agentId, configData, callback) {
-        RequestService.sendRequest()
+    updateAgentConfig(agentId, configData, callback, onFailure) {
+        const request = RequestService.sendRequest()
             .url(`${getServiceUrl()}/agent/${agentId}`)
             .method('PUT')
             .data(configData)
@@ -122,11 +122,12 @@ export default {
                 RequestService.clearRequestTime();
                 callback(res);
             })
-            .networkFail(() => {
-                RequestService.reAjaxFun(() => {
-                    this.updateAgentConfig(agentId, configData, callback);
-                });
-            }).send();
+            .networkFail(error => {
+                // 角色页保存需要明确结束，网络失败时不自动重放旧的编辑稿。
+                if (onFailure) return terminateCallbackRequest(onFailure, error);
+                RequestService.reAjaxFun(() => this.updateAgentConfig(agentId, configData, callback));
+            });
+        attachTerminalFailure(request, onFailure).send();
     },
     // 获取智能体配置快照列表
     getAgentSnapshots(agentId, params, callback, onTerminalFailure, retryCount = 0, retryStartedAt = 0) {
@@ -312,20 +313,31 @@ export default {
                 });
             }).send();
     },
+    // 只读共享目录：不传 server 时列出服务键，否则只发现选中的服务。
+    getSharedMcpCatalog(agentId, server, callback, onFailure) {
+        const request = RequestService.sendRequest()
+            .url(`${getServiceUrl()}/agent/mcp/shared/${encodeURIComponent(agentId)}`)
+            .method('GET')
+            .data(server === null ? {} : { server })
+            .success(callback)
+            .networkFail(error => terminateCallbackRequest(onFailure, error));
+        attachTerminalFailure(request, onFailure).send();
+    },
     // 获取智能体的MCP工具列表
-    getAgentMcpToolsList(agentId, callback) {
-        RequestService.sendRequest()
+    getAgentMcpToolsList(agentId, callback, onTerminalFailure, retryCount = 0, retryStartedAt = 0) {
+        const retryWindowStartedAt = retryStartedAt || Date.now();
+        const request = RequestService.sendRequest()
             .url(`${getServiceUrl()}/agent/mcp/tools/${agentId}`)
             .method('GET')
             .success((res) => {
                 RequestService.clearRequestTime();
                 callback(res);
             })
-            .networkFail(() => {
-                RequestService.reAjaxFun(() => {
-                    this.getAgentMcpToolsList(agentId, callback);
-                });
-            }).send();
+            .networkFail((err) => retryCallbackRequest(
+                (count, startedAt) => this.getAgentMcpToolsList(agentId, callback, onTerminalFailure, count, startedAt),
+                retryCount, onTerminalFailure, err, retryWindowStartedAt
+            ));
+        attachTerminalFailure(request, onTerminalFailure).send();
     },
     // 添加智能体的声纹
     addAgentVoicePrint(voicePrintData, callback) {

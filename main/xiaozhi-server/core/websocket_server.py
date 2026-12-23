@@ -151,7 +151,7 @@ class WebSocketServer:
     async def _handle_connection(self, websocket: websockets.ServerConnection):
         headers = self._connection_headers(websocket)
         if headers.get("device-id", None) is None:
-            await websocket.send("端口正常，如需测试连接，请启动digital-human测试")
+            await websocket.send("端口正常，如需测试连接，请使用main/test-voice语音测试页面")
             await websocket.close()
             return
 

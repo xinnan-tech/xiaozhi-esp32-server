@@ -1247,7 +1247,7 @@ def test_tester_page_covers_both_localhost_spellings():
     import re
 
     readme = open(
-        os.path.join(REPO, "main", "digital-human", "README.md"), encoding="utf-8"
+        os.path.join(REPO, "main", "test-voice", "README.md"), encoding="utf-8"
     ).read()
     for origin in ("http://127.0.0.1:8006", "http://localhost:8006"):
         assert origin in readme, f"README 没写 {origin}，按这种地址打开会连不上"
@@ -1273,9 +1273,10 @@ def test_tester_page_covers_both_localhost_spellings():
     print("OK: 文档写清了测试页的两种来源")
 
 
-TESTER_JS = os.path.join(REPO, "main", "digital-human", "js")
+TESTER_JS = os.path.join(REPO, "main", "test-voice", "js")
 TESTER_JS_FILES = (
     "utils/logger.js",
+    "ui/dom-helper.js",
     "config/manager.js",
     "core/network/ota-connector.js",
 )
@@ -1296,19 +1297,29 @@ globalThis.sessionStorage = makeStorage();
 globalThis.localStorage = makeStorage();
 globalThis.window = { location: { origin: 'http://127.0.0.1:8006' } };
 
+const makeEl = () => ({ value: '', textContent: '', style: {}, className: '', appendChild() {} });
 const inputs = {
-    deviceMac: { value: '' },
-    deviceName: { value: '' },
-    clientId: { value: '' },
-    otaUrl: { value: 'http://127.0.0.1:8002/ota/' },
-    wakewordWsUrl: { value: '' },
-    wakewordEnabled: { value: 'true' },
-    wakewordList: { value: '' },
-    emojiEnabled: { value: 'true' },
-    activationCode: { value: '' },
-    serverUrl: { value: '' },
+    deviceMac: makeEl(),
+    deviceName: makeEl(),
+    clientId: makeEl(),
+    otaUrl: makeEl(),
+    activationCode: makeEl(),
+    serverUrl: makeEl(),
+    otaStatus: makeEl(),
+    connectButton: makeEl(),
+    connectionStatus: makeEl(),
+    messageInput: makeEl(),
+    sendTextButton: makeEl(),
+    recordButton: makeEl(),
+    stopButton: makeEl(),
+    conversation: makeEl(),
+    logContainer: makeEl(),
+    audioVisualizer: makeEl(),
 };
-globalThis.document = { getElementById: id => inputs[id] || null };
+globalThis.document = {
+    getElementById: id => inputs[id] || null,
+    createElement: () => makeEl(),
+};
 
 const calls = [];
 let issued = process.env.ISSUED_FIRST;
