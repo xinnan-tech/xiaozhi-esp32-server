@@ -24,28 +24,60 @@ def chat_wait_seconds(conn):
     return None
 
 
-def _discard_result(task):
-    if not task.cancelled():
-        task.exception()
+def close_voiceprint_wait(conn):
+    """Cancel the optional lookup without holding up connection teardown."""
+    conn._voiceprint_wait_closed = True
+    task = getattr(conn, "_chat_voiceprint", None)
+    if task is not None and not task.done():
+        task.cancel()
 
 
-async def recognize_with_voiceprint(conn, asr, voiceprint):
+async def recognize_with_voiceprint(conn, asr, start_voiceprint):
+    """Accept a factory so an overloaded chat never creates an orphan coroutine."""
     budget = chat_wait_seconds(conn)
     if budget is None:
-        return await asyncio.gather(asr, voiceprint, return_exceptions=True)
+        # Do not apply the chat fallback to tools or unknown configurations.
+        results = await asyncio.gather(asr, start_voiceprint(), return_exceptions=True)
+        for result in results:
+            if isinstance(result, asyncio.CancelledError):
+                raise result
+        return results
 
-    speaker = asyncio.ensure_future(voiceprint)
+    previous = getattr(conn, "_chat_voiceprint", None)
+    if getattr(conn, "_voiceprint_wait_closed", False):
+        asr.close()
+        raise asyncio.CancelledError
+    if previous is not None and not previous.done():
+        # A previous provider is still cleaning up. Never reuse its identity.
+        result = await asr
+        if getattr(conn, "_voiceprint_wait_closed", False):
+            raise asyncio.CancelledError
+        return result, None
+
+    def release(task):
+        if conn._chat_voiceprint is task:
+            conn._chat_voiceprint = None
+        if not task.cancelled():
+            task.exception()
+
+    speaker = asyncio.ensure_future(start_voiceprint())
+    conn._chat_voiceprint = speaker
+    speaker.add_done_callback(release)
     try:
         # Start both immediately; only charge time after transcription completes.
         (result,) = await asyncio.gather(asr, return_exceptions=True)
+        if isinstance(result, asyncio.CancelledError):
+            raise result
         done, _ = await asyncio.wait({speaker}, timeout=budget)
+        if getattr(conn, "_voiceprint_wait_closed", False):
+            raise asyncio.CancelledError
         if not done:
             conn.logger.debug("语音识别完成后声纹等待超时，本轮不附加身份")
             return result, None
-        (identity,) = await asyncio.gather(speaker, return_exceptions=True)
-        return result, identity
+        if speaker.cancelled():
+            return result, None
+        error = speaker.exception()
+        return result, error if error is not None else speaker.result()
     finally:
         if not speaker.done():
             speaker.cancel()
-        # Do not extend the budget waiting for a provider's cancellation cleanup.
-        speaker.add_done_callback(_discard_result)

@@ -3,6 +3,7 @@ import os
 from typing import Optional, Tuple, List
 from aip import AipSpeech
 from core.providers.asr.base import ASRProviderBase
+from core.providers.asr.executor import run_in_io_pool
 from config.logger import setup_logging
 from core.providers.asr.dto.dto import InterfaceType
 
@@ -25,6 +26,8 @@ class ASRProvider(ASRProviderBase):
         self.delete_audio_file = delete_audio_file
 
         self.client = AipSpeech(str(self.app_id), self.api_key, self.secret_key)
+        self.client.setConnectionTimeoutInMillis(5000)
+        self.client.setSocketTimeoutInMillis(20000)
 
         # 确保输出目录存在
         os.makedirs(self.output_dir, exist_ok=True)
@@ -48,13 +51,12 @@ class ASRProvider(ASRProviderBase):
 
             start_time = time.time()
             # 识别本地文件
-            result = self.client.asr(
+            result = await run_in_io_pool(
+                self.client.asr,
                 artifacts.pcm_bytes,
                 "pcm",
                 16000,
-                {
-                    "dev_pid": str(self.dev_pid),
-                },
+                {"dev_pid": str(self.dev_pid)},
             )
 
             if result and result["err_no"] == 0:
