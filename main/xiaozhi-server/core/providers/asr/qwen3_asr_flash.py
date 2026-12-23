@@ -1,3 +1,4 @@
+import asyncio
 import os
 from typing import Optional, Tuple, List
 import dashscope
@@ -7,6 +8,7 @@ from core.providers.asr.dto.dto import InterfaceType
 
 tag = __name__
 logger = setup_logging()
+RECOGNIZE_TIMEOUT = 30.0
 
 
 class ASRProvider(ASRProviderBase):
@@ -39,6 +41,28 @@ class ASRProvider(ASRProviderBase):
 
     def requires_file(self) -> bool:
         return True
+
+    async def _recognize(self, messages, asr_options) -> str:
+        # 发送流式请求
+        response = await dashscope.AioMultiModalConversation.call(
+            model=self.model_name,
+            messages=messages,
+            result_format="message",
+            asr_options=asr_options,
+            stream=True,
+            api_key=self.api_key,
+        )
+
+        # 处理流式响应
+        full_text = ""
+        async for chunk in response:
+            try:
+                text = chunk["output"]["choices"][0]["message"].content[0]["text"]
+                # 更新为最新的完整文本
+                full_text = text.strip()
+            except Exception:
+                pass
+        return full_text
 
     async def speech_to_text(
         self, opus_data: List[bytes], session_id: str, artifacts=None
@@ -82,30 +106,11 @@ class ASRProvider(ASRProviderBase):
             if self.language:
                 asr_options["language"] = self.language
             
-            # 设置API密钥
-            dashscope.api_key = self.api_key
-            
-            # 发送流式请求
-            response = dashscope.MultiModalConversation.call(
-                model=self.model_name,
-                messages=messages,
-                result_format="message",
-                asr_options=asr_options,
-                stream=True
+            full_text = await asyncio.wait_for(
+                self._recognize(messages, asr_options), timeout=RECOGNIZE_TIMEOUT
             )
-            
-            # 处理流式响应
-            full_text = ""
-            for chunk in response:
-                try:
-                    text = chunk["output"]["choices"][0]["message"].content[0]["text"]
-                    # 更新为最新的完整文本
-                    full_text = text.strip()
-                except:
-                    pass
-            
             return full_text, file_path
                 
         except Exception as e:
-            logger.bind(tag=tag).error(f"语音识别失败: {e}")
+            logger.bind(tag=tag).error(f"语音识别失败: {str(e) or type(e).__name__}")
             return "", file_path

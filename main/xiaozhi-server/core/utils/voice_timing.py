@@ -18,6 +18,9 @@ class VoiceTiming:
         with self.lock:
             if self.finished or stage in self.seen:
                 return
+            # A stop notification can be the only audio sent for a failed turn.
+            if stage == "first_audio_sent" and "audio_ready" not in self.seen:
+                return
             self.seen.add(stage)
             self.finished = final
             elapsed = (time.monotonic() - self.start) * 1000
@@ -33,7 +36,13 @@ class VoiceTiming:
         return result
 
 
-def mark_sentence(conn, sentence_id, stage, *, final=False):
+def timing_for(conn, sentence_id):
     binding = getattr(conn, "_voice_timing", None)
     if binding and sentence_id and binding[0] == sentence_id == conn.sentence_id:
-        binding[1].mark(stage, final=final)
+        return binding[1]
+
+
+def mark_sentence(conn, sentence_id, stage, *, final=False):
+    trace = timing_for(conn, sentence_id)
+    if trace:
+        trace.mark(stage, final=final)

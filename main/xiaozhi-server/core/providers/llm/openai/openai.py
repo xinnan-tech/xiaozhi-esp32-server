@@ -3,6 +3,7 @@ import openai
 from openai.types import CompletionUsage
 from config.logger import setup_logging
 from core.utils.util import check_model_key
+from core.utils.textUtils import ThinkTagFilter, iter_answer_text
 from core.providers.llm.base import LLMProviderBase
 from urllib.parse import urlparse
 
@@ -26,6 +27,8 @@ THINKING_DISABLED_MODEL_EXCLUSIONS = {
 
 
 class LLMProvider(LLMProviderBase):
+    supports_cancel_check = True
+
     def __init__(self, config):
         self.model_name = config.get("model_name")
         # 可选实例级思考强度: off/disabled/none/disable | low/medium/high | 空/其他=按域名默认
@@ -130,6 +133,9 @@ class LLMProvider(LLMProviderBase):
             request_params.setdefault("extra_body", {})["chat_template_kwargs"] = self.chat_template_kwargs
 
     def response(self, session_id, dialogue, **kwargs):
+        cancel_check = kwargs.get("cancel_check", lambda: False)
+        if cancel_check():
+            return
         dialogue = self.normalize_dialogue(dialogue)
 
         request_params = {
@@ -156,27 +162,29 @@ class LLMProvider(LLMProviderBase):
 
         responses = self.client.chat.completions.create(**request_params)
 
-        is_active = True
-        try:            
+        def _contents():
+            """把流式 chunk 里的 delta.content 依次吐出来。"""
             for chunk in responses:
+                if cancel_check():
+                    break
                 try:
                     delta = chunk.choices[0].delta if getattr(chunk, "choices", None) else None
                     content = getattr(delta, "content", "") if delta else ""
                 except IndexError:
                     content = ""
                 if content:
-                    if "<think>" in content:
-                        is_active = False
-                        content = content.split("<think>")[0]
-                    if "</think>" in content:
-                        is_active = True
-                        content = content.split("</think>")[-1]
-                    if is_active:
-                        yield content
+                    yield content
+
+        try:
+            for text in iter_answer_text(_contents()):
+                yield text
         finally:
             responses.close()
 
     def response_with_functions(self, session_id, dialogue, functions=None, **kwargs):
+        cancel_check = kwargs.get("cancel_check", lambda: False)
+        if cancel_check():
+            return
         dialogue = self.normalize_dialogue(dialogue)
 
         request_params = {
@@ -203,12 +211,17 @@ class LLMProvider(LLMProviderBase):
 
         stream = self.client.chat.completions.create(**request_params)
 
+        tag_filter = ThinkTagFilter()
         try:
             for chunk in stream:
+                if cancel_check():
+                    break
                 if getattr(chunk, "choices", None):
                     delta = chunk.choices[0].delta
                     content = getattr(delta, "content", "")
                     tool_calls = getattr(delta, "tool_calls", None)
+                    if content:
+                        content = "".join(tag_filter.feed(content))
                     yield content, tool_calls
                 elif isinstance(getattr(chunk, "usage", None), CompletionUsage):
                     usage_info = getattr(chunk, "usage", None)
@@ -217,5 +230,10 @@ class LLMProvider(LLMProviderBase):
                         f"输出 {getattr(usage_info, 'completion_tokens', '未知')}，"
                         f"共计 {getattr(usage_info, 'total_tokens', '未知')}"
                     )
+            else:
+                # 流正常读完：吐出过滤器暂存的正文尾部
+                pending = "".join(tag_filter.flush())
+                if pending:
+                    yield pending, None
         finally:
             stream.close()
