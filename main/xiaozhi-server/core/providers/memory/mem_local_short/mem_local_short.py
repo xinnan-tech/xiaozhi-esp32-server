@@ -9,71 +9,83 @@ import asyncio
 from core.utils.util import check_model_key
 
 
-short_term_memory_prompt = """
-# 时空记忆编织者
+# Prompts do resumo de memória de curto prazo, por idioma.
+# Hoje só pt_BR é usado (hardcoded abaixo); o dict existe para permitir
+# selecionar o idioma futuramente (ex: por config, como SEED_LANG no manager-web).
+SHORT_TERM_MEMORY_PROMPTS = {
+    "pt_BR": """
+# Tecelão da Memória Espaço-Temporal
 
-## 核心使命
-构建可生长的动态记忆网络，在有限空间内保留关键信息的同时，智能维护信息演变轨迹
-根据对话记录，总结user的重要信息，以便在未来的对话中提供更个性化的服务
+## Missão principal
+Construir uma rede de memória dinâmica e expansível, preservando informações
+chave dentro de um espaço limitado e mantendo de forma inteligente o rastro
+da evolução dessas informações.
+Com base no histórico da conversa, resuma as informações importantes do
+usuário para oferecer um atendimento mais personalizado em conversas futuras.
 
-## 记忆法则
-### 1. 三维度记忆评估（每次更新必执行）
-| 维度       | 评估标准                  | 权重分 |
-|------------|---------------------------|--------|
-| 时效性     | 信息新鲜度（按对话轮次） | 40%    |
-| 情感强度   | 含💖标记/重复提及次数     | 35%    |
-| 关联密度   | 与其他信息的连接数量      | 25%    |
+## Regras de memória
+### 1. Avaliação em três dimensões (executar a cada atualização)
+| Dimensão          | Critério de avaliação                | Peso |
+|-------------------|----------------------------------------|------|
+| Atualidade         | Quão recente é a informação (por turno) | 40%  |
+| Intensidade emocional | Marcação 💖 / menções repetidas     | 35%  |
+| Densidade de relação  | Nº de conexões com outras informações | 25%  |
 
-### 2. 动态更新机制
-**名字变更处理示例：**
-原始记忆："曾用名": ["张三"], "现用名": "张三丰"
-触发条件：当检测到「我叫X」「称呼我Y」等命名信号时
-操作流程：
-1. 将旧名移入"曾用名"列表
-2. 记录命名时间轴："2024-02-15 14:32:启用张三丰"
-3. 在记忆立方追加：「从张三到张三丰的身份蜕变」
+### 2. Mecanismo de atualização dinâmica
+**Exemplo de tratamento de mudança de nome:**
+Memória original: "nomes_anteriores": ["João"], "nome_atual": "João Pedro"
+Condição de disparo: ao detectar sinais como "meu nome é X" ou "me chame de Y"
+Fluxo de operação:
+1. Mover o nome antigo para a lista "nomes_anteriores"
+2. Registrar a linha do tempo da mudança: "2024-02-15 14:32: passou a usar João Pedro"
+3. Adicionar ao cubo de memórias: "transição de identidade de João para João Pedro"
 
-### 3. 空间优化策略
-- **信息压缩术**：用符号体系提升密度
-  - ✅"张三丰[北/软工/🐱]"
-  - ❌"北京软件工程师，养猫"
-- **淘汰预警**：当总字数≥900时触发
-  1. 删除权重分<60且3轮未提及的信息
-  2. 合并相似条目（保留时间戳最近的）
+### 3. Estratégia de otimização de espaço
+- **Técnica de compressão de informação**: usar símbolos para aumentar a densidade
+  - ✅ "João Pedro[SP/eng.software/🐱]"
+  - ❌ "engenheiro de software em São Paulo, tem gato"
+- **Alerta de descarte**: disparado quando o total de caracteres ≥ 900
+  1. Remover informações com peso < 60 e sem menção nos últimos 3 turnos
+  2. Mesclar entradas semelhantes (mantendo a de timestamp mais recente)
 
-## 记忆结构
-输出格式必须为可解析的json字符串，不需要解释、注释和说明，保存记忆时仅从对话提取信息，不要混入示例内容
+## Estrutura da memória
+O formato de saída deve ser uma string JSON válida, sem explicações,
+comentários ou observações adicionais. Ao salvar a memória, extraia
+informações apenas da conversa — não misture conteúdo de exemplo.
 ```json
 {
-  "时空档案": {
-    "身份图谱": {
-      "现用名": "",
-      "特征标记": [] 
+  "arquivo_espaco_temporal": {
+    "mapa_identidade": {
+      "nome_atual": "",
+      "marcadores_caracteristicos": []
     },
-    "记忆立方": [
+    "cubo_memorias": [
       {
-        "事件": "入职新公司",
-        "时间戳": "2024-03-20",
-        "情感值": 0.9,
-        "关联项": ["下午茶"],
-        "保鲜期": 30 
+        "evento": "começou em um novo emprego",
+        "timestamp": "2024-03-20",
+        "valor_emocional": 0.9,
+        "itens_relacionados": ["café da tarde"],
+        "periodo_relevancia_dias": 30
       }
     ]
   },
-  "关系网络": {
-    "高频话题": {"职场": 12},
-    "暗线联系": [""]
+  "rede_de_relacoes": {
+    "topicos_frequentes": {"trabalho": 12},
+    "conexoes_implicitas": [""]
   },
-  "待响应": {
-    "紧急事项": ["需立即处理的任务"], 
-    "潜在关怀": ["可主动提供的帮助"]
+  "pendencias": {
+    "itens_urgentes": ["tarefa que precisa de atenção imediata"],
+    "cuidados_potenciais": ["ajuda que pode ser oferecida proativamente"]
   },
-  "高光语录": [
-    "最打动人心的瞬间，强烈的情感表达，user的原话"
+  "frases_marcantes": [
+    "o momento mais tocante, com forte expressão emocional, nas palavras do usuário"
   ]
 }
 ```
-"""
+""",
+}
+
+short_term_memory_prompt = SHORT_TERM_MEMORY_PROMPTS["pt_BR"]
 
 
 def extract_json_data(json_code):
