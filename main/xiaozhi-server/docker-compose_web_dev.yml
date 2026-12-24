@@ -1,0 +1,33 @@
+# 本地开发覆盖配置，需要先构建 manager-web/dist 和 manager-api/target。
+services:
+  xiaozhi-esp32-server-web:
+    volumes:
+      - type: bind
+        source: ../manager-web/dist
+        target: /usr/share/nginx/html
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../manager-api/target/xiaozhi-esp32-api.jar
+        target: /app/xiaozhi-esp32-api.jar
+        read_only: true
+        bind:
+          create_host_path: false
+
+  xiaozhi-esp32-server:
+    environment:
+      - PYTHONDONTWRITEBYTECODE=1
+    volumes:
+      - type: bind
+        source: ./core
+        target: /opt/xiaozhi-esp32-server/core
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./plugins_func
+        target: /opt/xiaozhi-esp32-server/plugins_func
+        read_only: true
+        bind:
+          create_host_path: false

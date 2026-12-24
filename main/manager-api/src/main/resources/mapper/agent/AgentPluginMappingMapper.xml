@@ -17,6 +17,7 @@
         <result column="agentId" property="agentId" jdbcType="VARCHAR"/>
         <result column="pluginId" property="pluginId" jdbcType="VARCHAR"/>
         <result column="paramInfo" property="paramInfo" jdbcType="VARCHAR"/>
+        <result column="dyclawPasswordCiphertext" property="dyclawPasswordCiphertext" jdbcType="VARCHAR"/>
         <result column="providerCode" property="providerCode" jdbcType="VARCHAR"/>
     </resultMap>
 
@@ -30,6 +31,7 @@
                m.agent_id   AS agentId,
                m.plugin_id  AS pluginId,
                m.param_info AS paramInfo,
+               m.dyclaw_password_ciphertext AS dyclawPasswordCiphertext,
                (
                    SELECT
                        p.provider_code

@@ -27,6 +27,10 @@ export default {
   'header.changePassword': 'Passwort ändern',
   'header.logout': 'Abmelden',
   'header.searchPlaceholder': 'Name, Tag oder Mac-Suche',
+  'header.integration': 'Integrationen',
+  'header.todoConfig': 'Aufgabenkonfiguration',
+  'header.dyclawConfig': 'DYCLAW',
+  'integration.placeholder': 'Konfigurationsfunktionen werden später ergänzt',
 
   // McpToolCallDialog component text
   'mcpToolCall.title': 'Werkzeugaufruf',

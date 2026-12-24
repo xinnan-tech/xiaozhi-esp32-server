@@ -1,5 +1,6 @@
 <template>
-  <el-drawer :visible.sync="dialogVisible" direction="rtl" size="80%" :wrapperClosable="false" :withHeader="false">
+  <el-drawer :visible.sync="dialogVisible" direction="rtl" size="80%" :wrapperClosable="false" :withHeader="false"
+    :before-close="closeDialog">
     <!-- 自定义标题区域 -->
     <div class="custom-header">
       <div class="header-left">
@@ -94,6 +95,9 @@
               <el-switch v-else-if="field.type === 'boolean' || field.type === 'bool'"
                 :value="currentFunction.params[field.key]"
                 @change="val => handleParamChange(currentFunction, field.key, val)" />
+
+              <el-input v-else-if="field.type === 'password'" type="password" autocomplete="new-password"
+                v-model="dyclawPasswordDraft" :placeholder="field.description" maxlength="1024" />
 
               <!-- string or fallback -->
               <el-input v-else v-model="currentFunction.params[field.key]"
@@ -221,11 +225,9 @@ export default {
       textCache: {},
       dialogVisible: this.value,
       selectedNames: [],
+      draftFunctions: [],
+      dyclawPasswordDraft: '',
       currentFunction: null,
-      modifiedFunctions: {},
-      tempFunctions: {},
-      // 添加一个标志位来跟踪是否已经保存
-      hasSaved: false,
       loading: false,
 
       mcpTab: this.sharedDisabledTools === null ? 'endpoint' : 'shared',
@@ -247,7 +249,7 @@ export default {
   },
   computed: {
     selectedList() {
-      const list = this.allFunctions.filter(f => this.selectedNames.includes(f.name));
+      const list = this.draftFunctions.filter(f => this.selectedNames.includes(f.name));
       // 如果通讯录功能未启用，过滤掉设备呼叫设备插件
       if (!this.featureStatus.addressBook) {
         return list.filter(f => f.providerCode !== 'call_device');
@@ -255,7 +257,7 @@ export default {
       return list;
     },
     unselected() {
-      const list = this.allFunctions.filter(f => !this.selectedNames.includes(f.name));
+      const list = this.draftFunctions.filter(f => !this.selectedNames.includes(f.name));
       // 如果通讯录功能未启用，过滤掉设备呼叫设备插件
       if (!this.featureStatus.addressBook) {
         return list.filter(f => f.providerCode !== 'call_device');
@@ -299,6 +301,9 @@ export default {
     async value(v) {
       this.dialogVisible = v;
       const visit = ++this.mcpVisit;
+      this.dyclawPasswordDraft = '';
+      this.draftFunctions = [];
+      this.currentFunction = null;
       if (v) {
         this.mcpStatus = 'idle';
         this.mcpUrl = '';
@@ -322,13 +327,9 @@ export default {
           });
         }
 
-        // 把后端传来的 this.functions（带 params）merge 到 allFunctions 上
-        this.functions.forEach(saved => {
-          const idx = this.allFunctions.findIndex(f => f.name === saved.name);
-          if (idx >= 0) {
-            // 保留用户之前在 saved.params 上的改动
-            this.allFunctions[idx].params = { ...saved.params };
-          }
+        this.draftFunctions = this.allFunctions.map(func => {
+          const saved = this.functions.find(item => item.id === func.id);
+          return { ...func, params: JSON.parse(JSON.stringify({ ...func.params, ...saved?.params })) };
         });
         // 右侧默认指向第一个
         this.currentFunction = this.selectedList[0] || null;
@@ -465,15 +466,11 @@ export default {
     },
     handleFunctionClick(func) {
       if (this.selectedNames.includes(func.name)) {
-        const tempFunc = this.tempFunctions[func.name];
-        this.currentFunction = tempFunc ? tempFunc : func;
+        this.currentFunction = func;
       }
     },
     handleParamChange(func, key, value) {
-      if (!this.tempFunctions[func.name]) {
-        this.tempFunctions[func.name] = JSON.parse(JSON.stringify(func));
-      }
-      this.tempFunctions[func.name].params[key] = value;
+      this.$set(func.params, key, value);
     },
     handleCheckboxChange(func, checked) {
       if (checked) {
@@ -482,6 +479,7 @@ export default {
         }
       } else {
         this.selectedNames = this.selectedNames.filter(name => name !== func.name);
+        if (func.id === 'SYSTEM_PLUGIN_DYCLAW_KNOWLEDGE') this.dyclawPasswordDraft = '';
       }
 
       if (this.selectedList.length > 0) {
@@ -492,19 +490,20 @@ export default {
     },
 
     selectAll() {
-      this.selectedNames = [...this.allFunctions.map(f => f.name)];
+      this.selectedNames = this.draftFunctions.map(f => f.name);
       if (this.selectedList.length > 0) {
-        this.currentFunction = JSON.parse(JSON.stringify(this.selectedList[0]));
+        this.currentFunction = this.selectedList[0];
       }
     },
 
     deselectAll() {
       this.selectedNames = [];
+      this.dyclawPasswordDraft = '';
       this.currentFunction = null;
     },
 
     closeDialog() {
-      this.tempFunctions = {};
+      this.dyclawPasswordDraft = '';
       this.selectedNames = this.functions.map(f => f.name);
       // 取消编辑：丢弃本次抽屉的禁用集合草稿
       this.disabledToolsDraft = [...this.mcpDisabledTools];
@@ -516,29 +515,10 @@ export default {
 
     saveSelection() {
       if (this.loading) return;
-      Object.keys(this.tempFunctions).forEach(name => {
-        this.modifiedFunctions[name] = JSON.parse(JSON.stringify(this.tempFunctions[name]));
-      });
-      this.tempFunctions = {};
-      this.hasSaved = true;
+      const selected = this.selectedList.map(func => ({ id: func.id, name: func.name, params: { ...func.params } }));
 
-      let selected = this.selectedList.map(f => {
-        const modified = this.modifiedFunctions[f.name];
-        return {
-          id: f.id,
-          name: f.name,
-          params: modified
-            ? { ...modified.params }
-            : { ...f.params }
-        }
-      });
-
-      // 如果通讯录功能未启用，自动取消已选的设备呼叫设备插件
-      if (!this.featureStatus.addressBook) {
-        selected = selected.filter(f => f.providerCode !== 'call_device');
-      }
-
-      this.$emit('update-functions', selected);
+      this.$emit('update-functions', selected, this.dyclawPasswordDraft);
+      this.dyclawPasswordDraft = '';
       // 把完整禁用集合草稿交回角色页（不从本页未勾选项重建，允许含暂未发现的名称）
       this.$emit('update-mcp-disabled-tools', [...this.disabledToolsDraft]);
       if (this.sharedToolsDraft !== null) this.$emit('update-shared-tools', this.sharedToolsDraft);
@@ -547,7 +527,7 @@ export default {
       this.$emit('dialog-closed', true);
     },
     fieldRemark(field) {
-      let description = (field && field.label) ? field.label : '';
+      let description = field?.description || field?.label || '';
       if (field.default) {
         description += `（${this.$t('functionDialog.defaultValue')}：${field.default}）`;
       }

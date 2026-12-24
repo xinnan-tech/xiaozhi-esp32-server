@@ -6,9 +6,11 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import lombok.ToString;
 
 /**
  * Agent与插件的唯一映射表
@@ -43,6 +45,10 @@ public class AgentPluginMapping implements Serializable {
      */
     @Schema(description = "插件参数(Json)格式")
     private String paramInfo;
+
+    @JsonIgnore
+    @ToString.Exclude
+    private String dyclawPasswordCiphertext;
 
     // 冗余字段，用于方便在根据id查询插件时，对照查出插件的Provider_code,详见dao层xml文件
     @TableField(exist = false)
