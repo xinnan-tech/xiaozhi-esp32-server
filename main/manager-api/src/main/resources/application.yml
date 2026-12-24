@@ -16,6 +16,16 @@ spring:
   # 环境 dev|test|prod
   profiles:
     active: dev
+  # Liquibase seed language selector. SEED_LANG picks which language-specific
+  # seed changeSets run on a FRESH deploy: zh (default) runs none (DB keeps its
+  # Chinese source seed), en/pt run an additive UPDATE changeset that localizes
+  # user-facing seed data (model/provider names, dict labels, field labels,
+  # param remarks). Structural changeSets are untagged and always run.
+  # Note: Liquibase runs each changeSet once, so this chooses the seed language
+  # at first deploy; switching language on an already-seeded DB is not a goal of
+  # this mechanism (the frontend $dbt override layer handles runtime switching).
+  liquibase:
+    contexts: ${SEED_LANG:zh}
   messages:
     encoding: UTF-8
     basename: i18n/messages
