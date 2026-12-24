@@ -158,10 +158,10 @@ export default {
       },
       formRules: {
         agentName: [
-          { required: true, message: "请输入助手昵称", trigger: "blur" }
+          { required: true, message: this.$t('agentTemplateManagement.nicknameRequired'), trigger: "blur" }
         ],
         systemPrompt: [
-          { required: true, message: "请输入角色介绍", trigger: "blur" }
+          { required: true, message: this.$t('agentTemplateManagement.rolePromptRequired'), trigger: "blur" }
         ]
       },
       originalForm: null
