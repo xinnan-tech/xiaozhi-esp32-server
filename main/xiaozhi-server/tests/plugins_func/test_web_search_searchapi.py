@@ -103,6 +103,31 @@ async def test_searchapi_formats_titles_dates_and_snippets_without_urls(fake_htt
     assert "https://" not in result
 
 
+async def test_searchapi_leaves_inline_images_out(fake_http):
+    image = "data:image/png;base64,iVBORw0KGgo="
+    fake_http.response = FakeResponse(
+        payload={
+            "knowledge_graph": {"title": "标题", "image": image},
+            "organic_results": [
+                {
+                    "position": 1,
+                    "title": "标题一",
+                    "link": "https://a.example/1",
+                    "snippet": "摘要一",
+                    "favicon": image,
+                    "thumbnail": image,
+                    "images": [{"image": image}],
+                }
+            ],
+        }
+    )
+
+    result = await web_search_module._search_searchapi("sa-key", "q", 5)
+
+    assert "data:image" not in result
+    assert result == "【联网搜索结果】\n1. 标题：标题一\n   摘要：摘要一"
+
+
 async def test_searchapi_no_results_is_a_200_with_error_text(fake_http):
     # SearchApi answers 200 without organic_results when Google has nothing to show
     fake_http.response = FakeResponse(
