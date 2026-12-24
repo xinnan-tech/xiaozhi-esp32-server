@@ -6,6 +6,8 @@ import org.apache.shiro.authz.annotation.RequiresPermissions;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import xiaozhi.modules.agent.service.impl.SharedMcpCatalogService;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -25,6 +27,18 @@ import xiaozhi.modules.security.user.SecurityUser;
 public class AgentMcpAccessPointController {
     private final AgentMcpAccessPointService agentMcpAccessPointService;
     private final AgentService agentService;
+    private final SharedMcpCatalogService sharedCatalog;
+
+    @GetMapping("/shared/{agentId}")
+    @RequiresPermissions("sys:role:normal")
+    @Operation(summary = "查询共享 MCP 服务键或指定服务的工具原名")
+    public Result<List<String>> getSharedMcpCatalog(@PathVariable("agentId") String agentId,
+            @RequestParam(value = "server", required = false) String server) {
+        if (!agentService.checkAgentPermission(agentId, SecurityUser.getUserId())) {
+            return new Result<List<String>>().error(ErrorCode.MCP_ACCESS_POINT_TOOLS_LIST_NO_PERMISSION);
+        }
+        return new Result<List<String>>().ok(sharedCatalog.list(server));
+    }
 
     /**
      * 获取智能体的Mcp接入点地址

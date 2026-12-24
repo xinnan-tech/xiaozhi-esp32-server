@@ -4,8 +4,8 @@ import { computed, onMounted, ref } from 'vue'
 import { useMessage } from 'wot-design-uni/components/wd-message-box'
 import { bindDevice, bindDeviceManual, getBindDevices, getFirmwareTypes, unbindDevice, updateDeviceAutoUpdate } from '@/api/device'
 import { t } from '@/i18n'
+import { parseDateTime } from '@/utils/deviceTime.mjs'
 import { toast } from '@/utils/toast'
-import { parseDeviceLastConnectedAtTimestamp } from './deviceTimeUtils.mjs'
 
 defineOptions({
   name: 'DeviceManage',
@@ -133,7 +133,7 @@ function getDeviceTypeName(boardKey: string): string {
 
 // 格式化时间
 function formatTime(timestamp: string | null) {
-  const date = parseDeviceLastConnectedAtTimestamp(timestamp)
+  const date = parseDateTime(timestamp)
   if (!date)
     return t('device.neverConnected')
   const now = new Date()

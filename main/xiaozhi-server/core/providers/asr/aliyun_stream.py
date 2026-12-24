@@ -1,17 +1,12 @@
 import json
-import time
 import uuid
-import hmac
-import base64
-import hashlib
 import asyncio
-import requests
 import websockets
-from urllib import parse
-from datetime import datetime
 from config.logger import setup_logging
 from core.providers.asr.base import ASRProviderBase
 from core.providers.asr.dto.dto import InterfaceType
+from core.providers.asr.http_client import AsyncHttpClientMixin
+from core.providers.asr.utils import AliyunTokenMixin
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -21,53 +16,9 @@ TAG = __name__
 logger = setup_logging()
 
 
-class AccessToken:
-    @staticmethod
-    def _encode_text(text):
-        encoded_text = parse.quote_plus(text)
-        return encoded_text.replace("+", "%20").replace("*", "%2A").replace("%7E", "~")
+class ASRProvider(AsyncHttpClientMixin, AliyunTokenMixin, ASRProviderBase):
+    _http_follow_redirects = False
 
-    @staticmethod
-    def _encode_dict(dic):
-        keys = dic.keys()
-        dic_sorted = [(key, dic[key]) for key in sorted(keys)]
-        encoded_text = parse.urlencode(dic_sorted)
-        return encoded_text.replace("+", "%20").replace("*", "%2A").replace("%7E", "~")
-
-    @staticmethod
-    def create_token(access_key_id, access_key_secret):
-        parameters = {
-            "AccessKeyId": access_key_id,
-            "Action": "CreateToken",
-            "Format": "JSON",
-            "RegionId": "cn-shanghai",
-            "SignatureMethod": "HMAC-SHA1",
-            "SignatureNonce": str(uuid.uuid1()),
-            "SignatureVersion": "1.0",
-            "Timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "Version": "2019-02-28",
-        }
-        query_string = AccessToken._encode_dict(parameters)
-        string_to_sign = (
-            "GET" + "&" + AccessToken._encode_text("/") + "&" + AccessToken._encode_text(query_string)
-        )
-        secreted_string = hmac.new(
-            bytes(access_key_secret + "&", encoding="utf-8"),
-            bytes(string_to_sign, encoding="utf-8"),
-            hashlib.sha1,
-        ).digest()
-        signature = base64.b64encode(secreted_string)
-        signature = AccessToken._encode_text(signature)
-        full_url = "http://nls-meta.cn-shanghai.aliyuncs.com/?Signature=%s&%s" % (signature, query_string)
-        response = requests.get(full_url)
-        if response.ok:
-            root_obj = response.json()
-            if "Token" in root_obj:
-                return root_obj["Token"]["Id"], root_obj["Token"]["ExpireTime"]
-        return None, None
-
-
-class ASRProvider(ASRProviderBase):
     def __init__(self, config, delete_audio_file):
         super().__init__()
         self.interface_type = InterfaceType.STREAM
@@ -82,7 +33,9 @@ class ASRProvider(ASRProviderBase):
         self.access_key_id = config.get("access_key_id")
         self.access_key_secret = config.get("access_key_secret")
         self.appkey = config.get("appkey")
-        self.token = config.get("token")
+        self.token = None
+        if not (self.access_key_id and self.access_key_secret):
+            self.token = config.get("token")
         self.host = config.get("host", "nls-gateway-cn-shanghai.aliyuncs.com")
         # 如果配置的是内网地址（包含-internal.aliyuncs.com），则使用ws协议，默认是wss协议
         if "-internal." in self.host:
@@ -99,30 +52,8 @@ class ASRProvider(ASRProviderBase):
         self.task_id = uuid.uuid4().hex
 
         # Token管理
-        if self.access_key_id and self.access_key_secret:
-            self._refresh_token()
-        elif not self.token:
+        if not (self.access_key_id and self.access_key_secret) and not self.token:
             raise ValueError("必须提供access_key_id+access_key_secret或者直接提供token")
-
-    def _refresh_token(self):
-        """刷新Token"""
-        self.token, expire_time_str = AccessToken.create_token(self.access_key_id, self.access_key_secret)
-        if not self.token:
-            raise ValueError("无法获取有效的访问Token")
-        
-        try:
-            expire_str = str(expire_time_str).strip()
-            if expire_str.isdigit():
-                expire_time = datetime.fromtimestamp(int(expire_str))
-            else:
-                expire_time = datetime.strptime(expire_str, "%Y-%m-%dT%H:%M:%SZ")
-            self.expire_time = expire_time.timestamp() - 60
-        except:
-            self.expire_time = None
-
-    def _is_token_expired(self):
-        """检查Token是否过期"""
-        return self.expire_time and time.time() > self.expire_time
 
     async def open_audio_channels(self, conn):
         await super().open_audio_channels(conn)
@@ -149,9 +80,11 @@ class ASRProvider(ASRProviderBase):
 
     async def _start_recognition(self, conn: "ConnectionHandler"):
         """开始识别会话"""
-        if self._is_token_expired():
-            self._refresh_token()
-        
+        if self.access_key_id and self.access_key_secret and (
+            not self.token or self._is_token_expired()
+        ):
+            await self._refresh_token()
+
         # 建立连接
         headers = {"X-NLS-Token": self.token}
         self.asr_ws = await websockets.connect(
@@ -332,4 +265,7 @@ class ASRProvider(ASRProviderBase):
 
     async def close(self):
         """关闭资源"""
-        await self._cleanup()
+        try:
+            await self._cleanup()
+        finally:
+            await self._close_http_client()

@@ -81,6 +81,11 @@
                   "></el-input>
             </template>
 
+            <el-select v-else-if="field.type === 'select'" v-model="form.configJson[field.prop]"
+              :placeholder="field.placeholder" style="width: 100%">
+              <el-option v-for="opt in field.options" :key="opt" :label="opt" :value="opt"></el-option>
+            </el-select>
+
             <el-input v-else v-model="form.configJson[field.prop]" :placeholder="field.placeholder" :type="field.type"
               :show-password="field.type === 'password'" @focus="
                 isSensitiveField(field.prop)
@@ -312,7 +317,10 @@ export default {
                 ? "json-textarea"
                 : f.type === "password"
                   ? "password"
-                  : "text",
+                  : f.type === "select"
+                    ? "select"
+                    : "text",
+            options: f.options || [],
             placeholder: `请输入${f.key}`,
           }));
 
@@ -330,6 +338,17 @@ export default {
         if (!configJson.hasOwnProperty(field.prop)) {
           configJson[field.prop] = "";
         } else if (field.type === "json-textarea") {
+          // 兼容已保存为 JSON 字符串的字典，避免再次序列化后无法编辑。
+          if (typeof configJson[field.prop] === "string") {
+            try {
+              const parsed = JSON.parse(configJson[field.prop]);
+              if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+                configJson[field.prop] = parsed;
+              }
+            } catch {
+              // 保留非法值的显示，由现有校验提示用户修正。
+            }
+          }
           this.$set(
             this.fieldJsonMap,
             field.prop,

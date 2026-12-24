@@ -14,9 +14,11 @@ import threading
 from abc import ABC, abstractmethod
 from config.logger import setup_logging
 from core.providers.asr.dto.dto import InterfaceType
+from core.providers.asr.executor import run_in_io_pool
 from core.handle.receiveAudioHandle import startToChat
 from core.handle.reportHandle import enqueue_asr_report
-from core.utils.util import remove_punctuation_and_length
+from core.utils.util import remove_punctuation_and_length, tail_bytes
+from core.utils.voiceprint_provider import SpeakerIdentification
 from core.handle.receiveAudioHandle import handleAudioMessage
 from typing import Optional, Tuple, List, NamedTuple, TYPE_CHECKING
 
@@ -39,23 +41,45 @@ class ASRProviderBase(ABC):
         )
         conn.asr_priority_thread.start()
 
+    # 连接初始化阶段预检凭证/预取资源，失败由连接按 ASR 不可用降级
+    async def prepare(self):
+        pass
+
     # 有序处理ASR音频
     def asr_text_priority_thread(self, conn: "ConnectionHandler"):
+        def flush_pending():
+            # 补识别失败不能带走消费线程
+            try:
+                conn.flush_pending_voice_stop()
+            except Exception as e:
+                logger.bind(tag=TAG).error(
+                    f"补做语音停止失败: {str(e)}, 类型: {type(e).__name__}"
+                )
+
+        if conn.vad is None:
+            # handleAudioMessage 首行即调 vad.is_vad，没有 VAD 只能丢帧
+            logger.bind(tag=TAG).error("VAD 未加载，本连接的音频帧将全部丢弃")
+
         while not conn.stop_event.is_set():
             try:
                 message = conn.asr_audio_queue.get(timeout=1)
+                if conn.vad is None:
+                    continue
                 future = asyncio.run_coroutine_threadsafe(
                     handleAudioMessage(conn, message),
                     conn.loop,
                 )
                 future.result()
             except queue.Empty:
+                flush_pending()
                 continue
             except Exception as e:
                 logger.bind(tag=TAG).error(
                     f"处理ASR文本失败: {str(e)}, 类型: {type(e).__name__}, 堆栈: {traceback.format_exc()}"
                 )
                 continue
+            # 缓冲排空后再补一次 stop
+            flush_pending()
 
     # 接收音频
     async def receive_audio(self, conn: "ConnectionHandler", pcm_frame, audio_have_voice):
@@ -68,7 +92,7 @@ class ASRProviderBase(ABC):
 
             # 如果没有语音，且之前也没有声音，缓存部分音频
             if not audio_have_voice and not conn.client_have_voice:
-                conn.asr_audio = conn.asr_audio[-10:]
+                conn.asr_audio = tail_bytes(conn.asr_audio)
                 return
 
             # 自动模式下通过VAD检测到语音停止时触发识别
@@ -101,7 +125,7 @@ class ASRProviderBase(ABC):
             )
 
             if conn.voiceprint_provider and wav_data:
-                voiceprint_task = conn.voiceprint_provider.identify_speaker(
+                voiceprint_task = conn.voiceprint_provider.identify_speaker_detail(
                     wav_data, conn.session_id
                 )
                 # 并发等待两个结果
@@ -119,11 +143,11 @@ class ASRProviderBase(ABC):
             else:
                 raw_text, _ = asr_result
 
+            speaker_name = ""
             if isinstance(voiceprint_result, Exception):
                 logger.bind(tag=TAG).error(f"声纹识别失败: {voiceprint_result}")
-                speaker_name = ""
-            else:
-                speaker_name = voiceprint_result
+            elif voiceprint_result is not None:
+                speaker_name = voiceprint_result.name or ""
 
             # 判断 ASR 结果类型
             if isinstance(raw_text, dict):
@@ -164,10 +188,16 @@ class ASRProviderBase(ABC):
             self.stop_ws_connection()
 
             if text_len > 0:
+                # 本轮声纹身份快照，随调用链供 MCP 接入点工具使用
+                speaker = (
+                    voiceprint_result
+                    if isinstance(voiceprint_result, SpeakerIdentification)
+                    else None
+                )
                 audio_snapshot = asr_audio_task.copy()
                 enqueue_asr_report(conn, enhanced_text, audio_snapshot)
                 # 使用自定义模块进行上报
-                await startToChat(conn, enhanced_text)
+                await startToChat(conn, enhanced_text, speaker=speaker)
         except Exception as e:
             logger.bind(tag=TAG).error(f"处理语音停止失败: {e}")
             import traceback
@@ -265,6 +295,27 @@ class ASRProviderBase(ABC):
 
         return file_path
 
+    def _prepare_audio_files(
+        self, pcm_data: List[bytes], combined_pcm_data: bytes, session_id: str
+    ) -> Tuple[Optional[str], Optional[str]]:
+        """落盘与磁盘查询，同步实现，由调用方放到线程中执行。"""
+        free_space = shutil.disk_usage(self.output_dir).free
+        if free_space < len(combined_pcm_data) * 2:
+            raise OSError("磁盘空间不足")
+
+        temp_path = None
+        file_path = None
+
+        if self.requires_file() and self.prefers_temp_file():
+            temp_path = self.build_temp_file(combined_pcm_data)
+
+        if (hasattr(self, "delete_audio_file") and not self.delete_audio_file) or (
+            self.requires_file() and not self.prefers_temp_file()
+        ):
+            file_path = self.save_audio_to_file(pcm_data, session_id)
+
+        return file_path, temp_path
+
     async def speech_to_text_wrapper(
         self, pcm_data: List[bytes], session_id: str
     ) -> Tuple[Optional[str], Optional[str]]:
@@ -273,17 +324,9 @@ class ASRProviderBase(ABC):
         try:
             combined_pcm_data = b"".join(pcm_data)
 
-            free_space = shutil.disk_usage(self.output_dir).free
-            if free_space < len(combined_pcm_data) * 2:
-                raise OSError("磁盘空间不足")
-
-            if self.requires_file() and self.prefers_temp_file():
-                temp_path = self.build_temp_file(combined_pcm_data)
-
-            if (hasattr(self, "delete_audio_file") and not self.delete_audio_file) or (
-                self.requires_file() and not self.prefers_temp_file()
-            ):
-                file_path = self.save_audio_to_file(pcm_data, session_id)
+            file_path, temp_path = await run_in_io_pool(
+                self._prepare_audio_files, pcm_data, combined_pcm_data, session_id
+            )
 
             if len(combined_pcm_data) == 0:
                 artifacts = None

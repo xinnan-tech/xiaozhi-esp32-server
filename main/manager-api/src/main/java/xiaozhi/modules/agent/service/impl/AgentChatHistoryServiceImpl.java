@@ -1,6 +1,5 @@
 package xiaozhi.modules.agent.service.impl;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -9,6 +8,7 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.collection.ListUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -44,28 +44,19 @@ public class AgentChatHistoryServiceImpl extends CrudRepository<AiAgentChatHisto
 
     private final AgentChatTitleService agentChatTitleService;
 
+    // 分页插件分两次查询总数和会话列表，两次读取必须看到同一批记录。
     @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageData<AgentChatSessionDTO> getSessionListByAgentId(Map<String, Object> params) {
         String agentId = (String) params.get("agentId");
         int page = Integer.parseInt(params.get(Constant.PAGE).toString());
         int limit = Integer.parseInt(params.get(Constant.LIMIT).toString());
 
-        // 构建查询条件
-        QueryWrapper<AgentChatHistoryEntity> wrapper = new QueryWrapper<>();
-        wrapper.select("session_id", "MAX(created_at) as created_at", "COUNT(*) as chat_count")
-                .eq("agent_id", agentId)
-                .groupBy("session_id")
-                .orderByDesc("created_at");
+        // created_at 由 resultMap 的类型处理器还原为绝对时刻
+        Page<AgentChatSessionDTO> pageParam = new Page<>(page, limit);
+        IPage<AgentChatSessionDTO> result = this.baseMapper.selectSessionPage(pageParam, agentId);
 
-        // 执行分页查询
-        Page<Map<String, Object>> pageParam = new Page<>(page, limit);
-        IPage<Map<String, Object>> result = this.baseMapper.selectMapsPage(pageParam, wrapper);
-
-        List<AgentChatSessionDTO> records = result.getRecords().stream().map(map -> {
-            AgentChatSessionDTO dto = new AgentChatSessionDTO();
-            dto.setSessionId((String) map.get("session_id"));
-            dto.setCreatedAt((LocalDateTime) map.get("created_at"));
-            dto.setChatCount(((Number) map.get("chat_count")).intValue());
+        List<AgentChatSessionDTO> records = result.getRecords().stream().map(dto -> {
             dto.setTitle(agentChatTitleService.getTitleBySessionId(dto.getSessionId()));
             return dto;
         }).collect(Collectors.toList());
@@ -84,8 +75,14 @@ public class AgentChatHistoryServiceImpl extends CrudRepository<AiAgentChatHisto
         // 查询聊天记录
         List<AgentChatHistoryEntity> historyList = list(wrapper);
 
-        // 转换为DTO
-        return ConvertUtils.sourceToTarget(historyList, AgentChatHistoryDTO.class);
+        // createdAtTimestamp 取 Date 的绝对时刻，与会话列表同源
+        return historyList.stream().map(entity -> {
+            AgentChatHistoryDTO record = ConvertUtils.sourceToTarget(entity, AgentChatHistoryDTO.class);
+            if (entity.getCreatedAt() != null) {
+                record.setCreatedAtTimestamp(entity.getCreatedAt().getTime());
+            }
+            return record;
+        }).collect(Collectors.toList());
     }
 
     @Override
