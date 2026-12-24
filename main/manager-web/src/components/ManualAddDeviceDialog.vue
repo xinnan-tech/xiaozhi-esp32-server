@@ -13,7 +13,7 @@
           <el-option
             v-for="item in firmwareTypes"
             :key="item.key"
-            :label="item.name"
+            :label="$dbt('dict', `FIRMWARE_TYPE.${item.key}`, item.name)"
             :value="item.key">
           </el-option>
         </el-select>

@@ -163,10 +163,10 @@ export default {
 
       Api.model.getModelProviders(this.modelType, (data) => {
         this.providers = data.map(item => ({
-          label: item.name,
+          label: this.$dbt('provider', item.providerCode, item.name),
           value: item.providerCode,
           fields: JSON.parse(item.fields || '[]').map(f => ({
-            label: f.label,
+            label: this.$dbt('field', f.label, f.label),
             prop: f.key,
             type: f.type === 'dict' ? 'json-textarea' : f.type === 'password' ? 'password' : (f.type === 'select' ? 'select' : 'text'),
             options: f.options || [],
