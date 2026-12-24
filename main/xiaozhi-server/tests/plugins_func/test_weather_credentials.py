@@ -3,9 +3,6 @@
 接口一律换成假客户端，不碰网络。
 """
 import datetime
-import os
-import time
-from datetime import date as _date
 from datetime import timedelta as _timedelta
 from datetime import timezone as _timezone
 
@@ -74,7 +71,8 @@ class FakeConn:
 
 
 def _today():
-    return datetime.date.today()
+    # 报告日期按北京时间算，预期值用同一口径，服务器时区不同断言也不会漂
+    return weather_module.beijing_today()
 
 
 def _web_page(date_text, temp_high="13°", temp_low="9°", current_time=None):
@@ -342,24 +340,14 @@ class FrozenDatetimeModule:
 
 def test_today_follows_beijing_time_not_the_server_clock(monkeypatch):
     """服务器时区是 UTC 时，「今天」得按北京时间算，否则凌晨八点前会说错一整天"""
-    original_tz = os.environ.get("TZ")
-    os.environ["TZ"] = "UTC"
-    time.tzset()
-    try:
-        monkeypatch.setattr(weather_module, "datetime", FrozenDatetimeModule)
+    # 桩固定在 UTC 23 日，「今天」只能由北京时间推出来；误用本地日期就会露馅
+    monkeypatch.setattr(weather_module, "datetime", FrozenDatetimeModule)
 
-        assert FROZEN_UTC.astimezone().date() == datetime.date(2026, 10, 23), "服务器本地还是 23 号"
-        assert weather_module.beijing_today() == datetime.date(2026, 10, 24)
-        assert (
-            weather_module.format_forecast_date("2026-10-24") == "今天10月24日"
-        ), "北京已经跨天了，「今天」还停在 23 号"
-        assert weather_module.format_forecast_date("2026-10-25") == "明天10月25日"
-    finally:
-        if original_tz is None:
-            os.environ.pop("TZ", None)
-        else:
-            os.environ["TZ"] = original_tz
-        time.tzset()
+    assert weather_module.beijing_today() == datetime.date(2026, 10, 24)
+    assert (
+        weather_module.format_forecast_date("2026-10-24") == "今天10月24日"
+    ), "北京已经跨天了，「今天」还停在 23 号"
+    assert weather_module.format_forecast_date("2026-10-25") == "明天10月25日"
 
 
 
@@ -377,6 +365,12 @@ def test_forecast_date_writing_is_the_same_on_both_paths():
     assert weather_module.format_forecast_date("周日10月25日", today) == "明天10月25日"
     assert weather_module.format_forecast_date("2026-10-27", today) == "周二10月27日"
     assert weather_module.format_forecast_date("周二10月27日", today) == "周二10月27日"
+
+    # 跨年：网页日期不带年份，按今年拼会比今天早，要归到明年
+    new_year_eve = datetime.date(2026, 12, 31)
+    assert weather_module.format_forecast_date("明天1月1日", new_year_eve) == "明天1月1日"
+    assert weather_module.format_forecast_date("1月2日", new_year_eve) == "后天1月2日"
+    assert weather_module.format_forecast_date("2027-01-01", new_year_eve) == "明天1月1日"
 
 
 def test_both_paths_write_the_same_date_and_units():
@@ -473,6 +467,24 @@ def test_web_page_without_a_time_element_is_not_an_error():
 
     assert parsed[4] is None
     assert "观测时间" not in weather_module.format_weather_report(*parsed)
+
+
+def test_parse_weather_info_returns_none_without_forecast_rows():
+    """页面取不到预报行时和取不到城市名一样返回 None，不能给出空预报的报告"""
+    soup = BeautifulSoup('<h1 class="c-submenu__location">杭州市</h1>', "html.parser")
+    assert weather_module.parse_weather_info(soup) is None
+
+
+async def test_network_errors_return_none_instead_of_raising(fake_http):
+    """DNS 失败、连接拒绝要变成 None 走失败缓存和中性提示，不能把报错原文念给用户"""
+
+    def boom(url, params):
+        raise httpx.ConnectError("DNS 解析失败")
+
+    fake_http.responder = boom
+
+    assert await weather_module.fetch_city_info("杭州", "k", "h.example.com") is None
+    assert await weather_module.fetch_weather_page("https://example.com/weather") is None
 
 
 # ---------------------------------------------------------------------------

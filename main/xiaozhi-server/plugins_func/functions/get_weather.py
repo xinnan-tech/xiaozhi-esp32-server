@@ -150,7 +150,7 @@ WEATHER_CODE_MAP = {
 
 
 def format_observation_time(raw_time):
-    """观测时间接口给的是带 T 的写法，报告里换成空格好看点"""
+    """接口的观测时间带 T，报告里换成空格分隔"""
     if not raw_time:
         return None
     return str(raw_time).replace("T", " ", 1)
@@ -160,7 +160,6 @@ def beijing_today(now=None):
     """
     北京时间今天是哪天
 
-    <p>
     服务器本地时区不能拿来当准：默认部署写的是 UTC，国内用户北京时间凌晨到
     早上八点这段时间，服务器还在昨天，「今天」会说错一整天。
     """
@@ -175,7 +174,6 @@ def format_forecast_date(raw_date, today=None):
     """
     预报日期统一成 今天/明天/后天 或者 星期加月日
 
-    <p>
     接口给的是 2026-10-24 这种写法，网页上写的是 今天10月24日，
     两条路径各写各的，用户听不出来是同一份数据。统一成一种写法。
     """
@@ -202,6 +200,13 @@ def format_forecast_date(raw_date, today=None):
     except ValueError:
         return text
 
+    # 网页日期不带年份，跨年时按今年拼会比今天早，早了就归到明年
+    if not iso and date_value < today:
+        try:
+            date_value = datetime.date(year + 1, month, day)
+        except ValueError:
+            return text
+
     delta = (date_value - today).days
     if delta == 0:
         prefix = "今天"
@@ -215,7 +220,7 @@ def format_forecast_date(raw_date, today=None):
 
 
 def normalize_unit(value):
-    """把单位符号换成中文写法，换不动就原样留着"""
+    """单位符号转中文写法，无法识别的原样返回"""
     if value is None:
         return None
     text = str(value).strip()
@@ -250,17 +255,21 @@ def normalize_wind_scale(value):
 
 async def fetch_city_info(location, api_key, api_host):
     url = f"https://{api_host}/geo/v2/city/lookup"
-    async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=3.0)) as client:
-        response = await client.get(
-            url,
-            params={
-                "key": api_key,
-                "location": location,
-                "lang": "zh",
-                "number": 1,
-            },
-            headers=HEADERS,
-        )
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=3.0)) as client:
+            response = await client.get(
+                url,
+                params={
+                    "key": api_key,
+                    "location": location,
+                    "lang": "zh",
+                    "number": 1,
+                },
+                headers=HEADERS,
+            )
+    except Exception as e:
+        logger.bind(tag=TAG).warning(f"获取天气城市失败：{e}")
+        return None
     try:
         data = response.json()
     except ValueError:
@@ -383,11 +392,14 @@ def build_weather_report(city_info, now_data, daily_data):
 
 
 async def fetch_weather_page(url):
-    # 网页只是兜底，等太久不值得，接口那边不通的话很快就该告诉用户
-    async with httpx.AsyncClient(
-        timeout=httpx.Timeout(5.0, connect=3.0), follow_redirects=True
-    ) as client:
-        response = await client.get(url, headers=HEADERS)
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(5.0, connect=3.0), follow_redirects=True
+        ) as client:
+            response = await client.get(url, headers=HEADERS)
+    except Exception as e:
+        logger.bind(tag=TAG).warning(f"获取天气网页失败：{e}")
+        return None
     return BeautifulSoup(response.text, "html.parser") if response.status_code == 200 else None
 
 
@@ -395,7 +407,6 @@ def parse_weather_info(soup):
     """
     解析和风天气网页上的天气
 
-    <p>
     页面的结构一变，取不到元素就返回 None。抛异常的话 Python 的原文
     会被当成回复内容念给用户，听着像系统在报错。
     """
@@ -460,6 +471,10 @@ def parse_weather_info(soup):
                 normalize_temperature(low_temp) or "未知",
             )
         )
+
+    if not temps_list:
+        logger.bind(tag=TAG).warning("网页天气解析失败：取不到预报行")
+        return None
 
     return city_name, current_abstract, current_basic, temps_list, observed_at
 
