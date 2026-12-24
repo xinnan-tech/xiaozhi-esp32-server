@@ -6,7 +6,6 @@ import requests
 from config.logger import setup_logging
 from core.utils.util import check_model_key
 from core.providers.tts.base import TTSProviderBase
-from core.utils.tts import convert_percentage_to_range
 
 
 TAG = __name__

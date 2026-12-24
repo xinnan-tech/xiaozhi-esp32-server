@@ -7,15 +7,15 @@ from datetime import datetime, timezone
 import os
 from typing import Optional, Tuple, List
 from core.providers.asr.dto.dto import InterfaceType
-import requests
 from core.providers.asr.base import ASRProviderBase
+from core.providers.asr.http_client import AsyncHttpClientMixin
 from config.logger import setup_logging
 
 TAG = __name__
 logger = setup_logging()
 
 
-class ASRProvider(ASRProviderBase):
+class ASRProvider(AsyncHttpClientMixin, ASRProviderBase):
     API_URL = "https://asr.tencentcloudapi.com"
     API_VERSION = "2019-06-14"
     FORMAT = "pcm"  # 支持的音频格式：pcm, wav, mp3
@@ -59,7 +59,9 @@ class ASRProvider(ASRProviderBase):
 
             # 发送请求
             start_time = time.time()
-            result = self._send_request(request_body, timestamp, authorization)
+            result = await self._send_request(
+                request_body, timestamp, authorization
+            )
 
             if result:
                 logger.bind(tag=TAG).debug(
@@ -170,7 +172,7 @@ class ASRProvider(ASRProviderBase):
             logger.bind(tag=TAG).error(f"生成认证头失败: {e}", exc_info=True)
             raise RuntimeError(f"生成认证头失败: {e}")
 
-    def _send_request(
+    async def _send_request(
         self, request_body: str, timestamp: str, authorization: str
     ) -> Optional[str]:
         """发送请求到腾讯云API"""
@@ -185,10 +187,15 @@ class ASRProvider(ASRProviderBase):
         }
 
         try:
-            response = requests.post(self.API_URL, headers=headers, data=request_body)
+            client = await self._get_http_client()
+            response = await client.post(
+                self.API_URL, headers=headers, content=request_body
+            )
 
-            if not response.ok:
-                raise IOError(f"请求失败: {response.status_code} {response.reason}")
+            if response.status_code >= 400:
+                raise IOError(
+                    f"请求失败: {response.status_code} {response.reason_phrase}"
+                )
 
             response_json = response.json()
 
@@ -209,6 +216,9 @@ class ASRProvider(ASRProviderBase):
         except Exception as e:
             logger.bind(tag=TAG).error(f"发送请求失败: {e}", exc_info=True)
             return None
+
+    async def close(self):
+        await self._close_http_client()
 
     def _sha256_hex(self, data: str) -> str:
         """计算字符串的SHA256哈希值"""

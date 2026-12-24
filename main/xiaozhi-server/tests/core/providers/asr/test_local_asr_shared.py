@@ -33,6 +33,7 @@ def _ensure_modelscope_stub():
 
 _ensure_modelscope_stub()
 
+from core.providers.asr import executor as asr_executor  # noqa: E402
 from core.providers.asr import fun_local  # noqa: E402
 from core.providers.asr import sherpa_onnx_local as sherpa  # noqa: E402
 
@@ -169,16 +170,23 @@ def _artifacts(cls):
 
 
 async def test_shared_instance_inference_runs_concurrently():
-    """共享实例不加串行化：5 路必须同时进推理，而不是排队"""
-    provider = _make_fun_provider(barrier_size=5)
+    """共享实例不加串行化：CPU 池内有几路就应同时进推理，而不是排队"""
+    concurrency = min(5, asr_executor.CPU_MAX_WORKERS)
+    if concurrency < 2:
+        pytest.skip("CPU 池只有 1 个线程，无法验证并发")
+
+    provider = _make_fun_provider(barrier_size=concurrency)
     artifacts = _artifacts(fun_local.ASRProvider)
 
     results = await asyncio.gather(
-        *[provider.speech_to_text(None, f"session-{i}", artifacts) for i in range(5)]
+        *[
+            provider.speech_to_text(None, f"session-{i}", artifacts)
+            for i in range(concurrency)
+        ]
     )
 
-    assert provider.model.calls == 5
-    assert provider.model.max_active == 5, "推理被串行化了（没有 5 路同时在跑）"
+    assert provider.model.calls == concurrency
+    assert provider.model.max_active == concurrency, "推理被串行化了（并发未达 CPU 池上限）"
     assert not provider.model._barrier.broken
     assert all(text["content"] == "你好" for text, _ in results)
 

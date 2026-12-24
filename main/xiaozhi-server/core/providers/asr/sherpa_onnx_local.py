@@ -1,4 +1,3 @@
-import asyncio
 import time
 import wave
 import os
@@ -6,6 +5,7 @@ from config.logger import setup_logging
 from typing import Optional, Tuple, List
 from core.providers.asr.dto.dto import InterfaceType
 from core.providers.asr.base import ASRProviderBase
+from core.providers.asr.executor import run_in_cpu_pool
 from core.providers.asr.utils import CaptureOutput
 
 import numpy as np
@@ -125,7 +125,7 @@ class ASRProvider(ASRProviderBase):
             file_path = artifacts.file_path
 
             start_time = time.time()
-            text = await asyncio.to_thread(self._decode, file_path)
+            text = await run_in_cpu_pool(self._decode, file_path)
             logger.bind(tag=TAG).debug(
                 f"语音识别耗时: {time.time() - start_time:.3f}s | 结果: {text}"
             )

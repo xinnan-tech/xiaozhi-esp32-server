@@ -9,7 +9,7 @@
     *   [3.2. `manager-api` (Management Backend - Java Spring Boot Implementation)](#32-manager-api-management-backend---java-spring-boot-implementation)
     *   [3.3. `manager-web` (Web Management Frontend - Vue.js Implementation)](#33-manager-web-web-management-frontend---vuejs-implementation)
     *   [3.4. `manager-mobile` (Mobile Management Console - uni-app Implementation)](#34-manager-mobile-mobile-management-console---uniapp-implementation)
-    *   [3.5. `digital-human` (Digital Human Test Module - Python+Web Implementation)](#35-digital-human-digital-human-test-module---pythonweb-implementation)
+    *   [3.5. `test-voice` (Voice Test Page - Native Web Implementation)](#35-test-voice-voice-test-page---native-web-implementation)
 4.  [Data Flow and Interaction Mechanisms](#4-data-flow-and-interaction-mechanisms)
 5.  [Key Features Summary](#5-key-features-summary)
 6.  [Deployment and Configuration Overview](#6-deployment-and-configuration-overview)
@@ -69,12 +69,11 @@ The `xiaozhi-esp32-server` system adopts a **distributed, multi-component collab
     *   Integrating with `manager-api` through alova + `@alova/adapter-uniapp`.
     *   Using pinia for state management to ensure data consistency.
 
-6.  **`digital-human` (Digital Human Test Module - Python+Web Implementation):**
-    This is an independent digital human test module that provides a local test page, frontend interaction resources, a wake word runtime, and an event bridge for end-to-end debugging of the digital human interaction flow. Its main capabilities include:
-    *   Providing a browser-based digital human test page for validating audio playback, audio reception, and interaction flow.
-    *   Integrating a local wake word runtime with keyword detection based on Sherpa-ONNX.
-    *   Bridging page state and the local runtime through an event bridge to simplify wake word debugging.
-    *   Existing as a standalone module alongside `xiaozhi-server`, `manager-web`, and `manager-api`, making independent development and deployment easier.
+6.  **`test-voice` (Voice Test Page - Native Web Implementation):**
+    This is a browser-based voice test page used to debug the voice interaction flow of `xiaozhi-server` locally. Its main capabilities include:
+    *   Supporting text conversation, voice conversation, audio visualization waveforms, and MCP tool testing.
+    *   Streaming raw 16-bit little-endian PCM in both directions.
+    *   Automatically obtaining the WebSocket address and authentication information after filling in the OTA address, with no manual entry required.
 
 **High-Level Interaction Flow Overview:**
 
@@ -90,7 +89,7 @@ xiaozhi-esp32-server
   ├─ manager-web Port 8001 Node.js+Vue development Responsible for providing web interface for console
   ├─ manager-api Port 8002 Java development Responsible for providing console API
   ├─ manager-mobile Cross-platform mobile application uni-app+Vue3 development Responsible for providing mobile console management
-  └─ digital-human Digital human test module Python+Web implementation Responsible for local test page, wake word runtime, and event bridge
+  └─ test-voice Voice test page Native HTML/CSS/JS implementation Responsible for browser-based voice and MCP debugging
 ```
 
 ---
@@ -274,45 +273,34 @@ The `manager-mobile` component is a cross-platform mobile management application
 
 `manager-mobile` provides users with a fully functional, smooth mobile management tool through the application of these technologies, allowing administrators to perform system management and configuration anytime, anywhere.
 
-### 3.5. `digital-human` (Digital Human Test Module - Python+Web Implementation)
+### 3.5. `test-voice` (Voice Test Page - Native Web Implementation)
 
-The `digital-human` component is an independent digital human test module responsible for providing a local test page, page resources, a wake word runtime, and an event bridge. It is primarily used to debug the complete digital human interaction flow and to validate frontend interaction, audio capability, and local wake word behavior.
+`test-voice` is a browser-based voice test page used to debug the voice interaction flow of `xiaozhi-server` locally.
 
 *   **Core Objectives:**
-    *   Provide an independent local test page for validating digital human interaction effects.
-    *   Provide a local wake word runtime for keyword detection and event reporting.
-    *   Provide an event bridge between the frontend page and the local runtime to connect the test flow.
-    *   Exist as a standalone module for easier independent development, debugging, and deployment.
+    *   Provide a ready-to-use local page for validating audio playback, reception, and interaction flow.
+    *   Support text conversation, voice conversation, audio visualization waveforms, and MCP tool testing.
 
 *   **Core Technologies:**
-    *   **Python 3:** Used for the local test runtime, service startup, wake word lifecycle management, and event bridge coordination.
-    *   **Native HTML/CSS/JavaScript:** Used to build the digital human test page and interaction logic.
-    *   **Sherpa-ONNX:** Used for local wake word keyword detection.
-    *   **ThreadingHTTPServer / WebSocket bridge:** Used to serve the local page, health check endpoint, and event communication.
+    *   **Native HTML/CSS/JavaScript:** Page structure, styling, and interaction logic with no frontend framework dependency.
+    *   **ES Module + AudioWorklet:** Audio capture and playback; the page must be served over HTTP and cannot be opened directly with `file://`.
 
 *   **Key Implementation Aspects:**
 
-    1.  **Module Entry and Page Resources:**
-        *   `start.py` is the module entry point responsible for starting the local test runtime.
-        *   `index.html` is the entry page for digital human testing.
-        *   The `js/`, `css/`, `images/`, and `resources/` directories provide frontend scripts, styles, and static resources.
+    1.  **Startup:**
+        *   Run `python -m http.server 8006` in the `main/test-voice` directory.
+        *   Open `http://127.0.0.1:8006/test_page.html` in a browser.
+        *   The "OTA服务器地址" field defaults to `http://127.0.0.1:8002/xiaozhi/ota/`; after clicking connect, the WebSocket address and token are obtained automatically.
 
-    2.  **Local Test Runtime:**
-        *   The `wakeword_runtime/` directory contains the local wake word runtime implementation.
-        *   The runtime is responsible for configuration loading, logging initialization, audio capture, keyword detection, and lifecycle management.
-        *   The module exposes a local page URL, event bridge URL, and health check endpoint through a local HTTP service.
+    2.  **Audio Path:**
+        *   Both directions use raw PCM, 16-bit little-endian.
+        *   Requires xiaozhi-esp32-server >= 0.9.9, the first version that supports PCM audio streaming.
 
-    3.  **Wake Word Detection Flow:**
-        *   Uses Sherpa-ONNX keyword detection models to support local wake word triggering.
-        *   Model files and keyword configurations are stored in `wakeword_runtime/models/` and related configuration files.
-        *   The page can observe runtime state and trigger results through the event bridge.
+    3.  **Directory Structure:**
+        *   `test_page.html` is the page entry, with `js/` and `css/` providing scripts and styles.
+        *   `js/core/network` handles OTA and WebSocket, `js/core/audio` handles recording and playback, and `js/core/mcp` handles MCP tools.
 
-    4.  **Debugging and Integration Positioning:**
-        *   After startup, developers can open the local page in a browser to validate playback, reception, and interaction logic.
-        *   The event bridge synchronizes wake word state to the page, which helps with local debugging.
-        *   Detailed model download, runtime configuration, and usage instructions are documented in `docs/digital-human-wakeword.md`.
-
-The `digital-human` module allows digital human related capabilities to be validated independently from the main service, reducing the complexity of page debugging, wake word integration, and local environment setup.
+`test-voice` allows the voice flow to be validated quickly in a browser without hardware devices, reducing the cost of local debugging.
 
 ---
 

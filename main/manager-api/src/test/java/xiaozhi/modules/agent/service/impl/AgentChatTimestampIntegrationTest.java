@@ -4,10 +4,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
+import org.apache.ibatis.executor.Executor;
+import org.apache.ibatis.mapping.BoundSql;
+import org.apache.ibatis.mapping.MappedStatement;
+import org.apache.ibatis.session.ResultHandler;
+import org.apache.ibatis.session.RowBounds;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,7 +24,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+
+import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.InnerInterceptor;
 
 import xiaozhi.common.constant.Constant;
 import xiaozhi.common.page.PageData;
@@ -68,6 +79,9 @@ class AgentChatTimestampIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private MybatisPlusInterceptor mybatis;
+
     @Test
     @DisplayName("会话时间戳等于写入时刻，而不是被时区平移过的值")
     void sessionTimestampPointsToWrittenInstant() {
@@ -84,6 +98,58 @@ class AgentChatTimestampIntegrationTest {
                 "会话时间戳必须是写入时的绝对时刻；偏 8 小时说明又在用 LocalDateTime 自己贴时区");
         assertEquals(WALL_CLOCK_IN_SHANGHAI, session.getCreatedAt(),
                 "兼容字段要保持旧语义：+08 连接时区下读出的墙钟时间");
+    }
+
+    @Test
+    @DisplayName("最近消息时间相同的会话按会话 ID 排序，翻页不会重复或遗漏")
+    void tiedSessionTimestampsHaveStablePageOrder() {
+        String agentId = uniqueId("agent");
+        for (String sessionId : List.of("b", "a", "c")) {
+            insertMessage(agentId, agentId + sessionId, WRITTEN_INSTANT);
+        }
+        insertMessage(agentId, agentId + "d", WRITTEN_INSTANT - 1);
+
+        for (int page = 1; page <= 2; page++) {
+            PageData<AgentChatSessionDTO> result = agentChatHistoryService.getSessionListByAgentId(
+                    Map.of("agentId", agentId, Constant.PAGE, page, Constant.LIMIT, 2));
+            assertEquals(4, result.getTotal());
+            assertEquals(page == 1 ? List.of(agentId + "c", agentId + "b") : List.of(agentId + "a", agentId + "d"),
+                    result.getList().stream().map(AgentChatSessionDTO::getSessionId).toList());
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("查询总数后新增会话，不会挤掉原本在末页的记录")
+    void countAndRowsSeeTheSameSessions() {
+        String agentId = uniqueId("agent");
+        List<InnerInterceptor> original = new ArrayList<>(mybatis.getInterceptors());
+        try {
+            insertMessage(agentId, agentId + "a", WRITTEN_INSTANT);
+            insertMessage(agentId, agentId + "b", WRITTEN_INSTANT + 1);
+            // 分页插件已查完总数，执行列表查询前用另一条数据库连接提交新会话。
+            mybatis.addInnerInterceptor(new InnerInterceptor() {
+                @Override
+                public void beforeQuery(Executor executor, MappedStatement statement, Object parameter,
+                        RowBounds bounds, ResultHandler handler, BoundSql sql) {
+                    if (statement.getId().endsWith(".selectSessionPage")
+                            && parameter instanceof Map<?, ?> params && agentId.equals(params.get("agentId"))) {
+                        CompletableFuture.runAsync(() -> insertMessage(agentId, agentId + "c", WRITTEN_INSTANT + 2))
+                                .join();
+                    }
+                }
+            });
+            PageData<AgentChatSessionDTO> result = agentChatHistoryService.getSessionListByAgentId(
+                    Map.of("agentId", agentId, Constant.PAGE, 1, Constant.LIMIT, 2));
+            assertEquals(3, jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM ai_agent_chat_history WHERE agent_id = ?", Integer.class, agentId));
+            assertEquals(2, result.getTotal());
+            assertEquals(List.of(agentId + "b", agentId + "a"),
+                    result.getList().stream().map(AgentChatSessionDTO::getSessionId).toList());
+        } finally {
+            mybatis.setInterceptors(original);
+            jdbc.update("DELETE FROM ai_agent_chat_history WHERE agent_id = ?", agentId);
+        }
     }
 
     @Test

@@ -8,6 +8,7 @@ from funasr import AutoModel
 from typing import Optional, Tuple, List
 from core.providers.asr.utils import lang_tag_filter, CaptureOutput
 from core.providers.asr.base import ASRProviderBase
+from core.providers.asr.executor import run_in_cpu_pool
 from core.providers.asr.dto.dto import InterfaceType
 
 TAG = __name__
@@ -50,7 +51,7 @@ class ASRProvider(ASRProviderBase):
                     return "", None
 
                 start_time = time.time()
-                result = await asyncio.to_thread(
+                result = await run_in_cpu_pool(
                     self.model.generate,
                     input=artifacts.pcm_bytes,
                     cache={},

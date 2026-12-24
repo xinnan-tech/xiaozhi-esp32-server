@@ -114,8 +114,15 @@ def test_ready_is_set_after_consumer_channel_opened(monkeypatch):
     class _Asr:
         interface_type = InterfaceType.LOCAL
 
+        async def prepare(self):
+            pass
+
         async def open_audio_channels(self, conn):
             pass
+
+    class _Future:
+        def result(self, timeout=None):
+            return None
 
     conn = _conn()
     conn._initialize_asr = lambda: _Asr()
@@ -125,8 +132,10 @@ def test_ready_is_set_after_consumer_channel_opened(monkeypatch):
     monkeypatch.setattr(connection_module, "create_connection_logger", lambda *a: _Logger())
 
     def _schedule(coro, loop):
-        order.append("channels")
+        if "open_audio_channels" in coro.__qualname__:
+            order.append("channels")
         coro.close()
+        return _Future()
 
     monkeypatch.setattr(connection_module.asyncio, "run_coroutine_threadsafe", _schedule)
 
