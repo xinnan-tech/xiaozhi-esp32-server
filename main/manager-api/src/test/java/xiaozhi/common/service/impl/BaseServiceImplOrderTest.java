@@ -98,17 +98,43 @@ class BaseServiceImplOrderTest {
     }
 
     @Test
-    void dropsUnsupportedOrderFieldWhenNoDefault() {
-        IPage<OrderTestEntity> page = service.getOrderPage(params("(display_name)", "desc"), null, false);
+    void resolvesPropertyNameToColumn() {
+        IPage<OrderTestEntity> byProperty = service.getOrderPage(params("createDate", "asc"), "id", false);
+        assertEquals(1, byProperty.orders().size());
+        assertEquals("create_date", byProperty.orders().get(0).getColumn());
+        assertTrue(byProperty.orders().get(0).isAsc());
 
-        assertTrue(page.orders().isEmpty());
+        IPage<OrderTestEntity> byCamelColumn = service.getOrderPage(params("displayName", "desc"), "id", true);
+        assertEquals(1, byCamelColumn.orders().size());
+        assertEquals("display_name", byCamelColumn.orders().get(0).getColumn());
+        assertFalse(byCamelColumn.orders().get(0).isAsc());
     }
 
     @Test
-    void skipsUnsupportedDefaultOrderField() {
+    void fallsBackToKeyColumnWhenNoDefault() {
+        IPage<OrderTestEntity> page = service.getOrderPage(params("(display_name)", "desc"), null, false);
+
+        assertEquals(1, page.orders().size());
+        assertEquals("id", page.orders().get(0).getColumn());
+        assertFalse(page.orders().get(0).isAsc());
+    }
+
+    @Test
+    void fallsBackToKeyColumnWithClientDirection() {
+        IPage<OrderTestEntity> page = service.getOrderPage(params("nonexistent_col_xyz", "asc"), null, false);
+
+        assertEquals(1, page.orders().size());
+        assertEquals("id", page.orders().get(0).getColumn());
+        assertTrue(page.orders().get(0).isAsc());
+    }
+
+    @Test
+    void fallsBackToKeyColumnWhenDefaultUnsupported() {
         IPage<OrderTestEntity> page = service.getOrderPage(new HashMap<>(), "(display_name)", false);
 
-        assertTrue(page.orders().isEmpty());
+        assertEquals(1, page.orders().size());
+        assertEquals("id", page.orders().get(0).getColumn());
+        assertFalse(page.orders().get(0).isAsc());
     }
 
     private static Map<String, Object> params(String orderField, String order) {

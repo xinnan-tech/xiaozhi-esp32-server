@@ -83,13 +83,16 @@ public abstract class BaseServiceImpl<M extends BaseMapper<T>, T> implements Bas
         String order = (String) params.get(Constant.ORDER);
 
         List<String> orderFields = new ArrayList<>();
+        boolean orderFieldRequested = false;
 
         // 处理排序字段
         if (orderField instanceof String fieldName) {
+            orderFieldRequested = true;
             addOrderField(orderFields, fieldName);
         } else if (orderField instanceof List<?> fields) {
             for (Object field : fields) {
                 if (field instanceof String fieldName) {
+                    orderFieldRequested = true;
                     addOrderField(orderFields, fieldName);
                 }
             }
@@ -109,10 +112,23 @@ public abstract class BaseServiceImpl<M extends BaseMapper<T>, T> implements Bas
             String defaultColumn = resolveOrderColumn(defaultOrderField);
             if (defaultColumn == null) {
                 log.warn("忽略不支持的默认排序字段: " + sanitizeOrderField(defaultOrderField));
+                orderFieldRequested = true;
             } else if (isAsc) {
-                page.addOrder(OrderItem.asc(defaultColumn));
+                return page.addOrder(OrderItem.asc(defaultColumn));
             } else {
-                page.addOrder(OrderItem.desc(defaultColumn));
+                return page.addOrder(OrderItem.desc(defaultColumn));
+            }
+        }
+
+        // 排序字段未能解析时回落到主键排序，避免产出无序分页
+        if (orderFieldRequested) {
+            String keyColumn = resolveKeyColumn();
+            if (keyColumn != null) {
+                boolean asc = StringUtils.isNotBlank(order) ? Constant.ASC.equalsIgnoreCase(order) : isAsc;
+                if (asc) {
+                    return page.addOrder(OrderItem.asc(keyColumn));
+                }
+                return page.addOrder(OrderItem.desc(keyColumn));
             }
         }
 
@@ -129,7 +145,7 @@ public abstract class BaseServiceImpl<M extends BaseMapper<T>, T> implements Bas
     }
 
     /**
-     * 解析排序字段对应的实体列名，仅支持已映射的列
+     * 解析排序字段对应的实体列名，同时支持数据库列名与实体属性名，仅支持已映射的列
      */
     private String resolveOrderColumn(String field) {
         if (field == null || !ORDER_COLUMN_PATTERN.matcher(field).matches()) {
@@ -140,7 +156,7 @@ public abstract class BaseServiceImpl<M extends BaseMapper<T>, T> implements Bas
             if (tableInfo == null) {
                 return null;
             }
-            if (field.equalsIgnoreCase(tableInfo.getKeyColumn())) {
+            if (field.equalsIgnoreCase(tableInfo.getKeyColumn()) || field.equalsIgnoreCase(tableInfo.getKeyProperty())) {
                 return normalizeOrderColumn(tableInfo.getKeyColumn());
             }
             for (TableFieldInfo fieldInfo : tableInfo.getFieldList()) {
@@ -148,10 +164,28 @@ public abstract class BaseServiceImpl<M extends BaseMapper<T>, T> implements Bas
                     return normalizeOrderColumn(fieldInfo.getColumn());
                 }
             }
+            for (TableFieldInfo fieldInfo : tableInfo.getFieldList()) {
+                if (field.equalsIgnoreCase(fieldInfo.getProperty())) {
+                    return normalizeOrderColumn(fieldInfo.getColumn());
+                }
+            }
         } catch (Exception e) {
             log.warn("解析排序字段失败: " + sanitizeOrderField(field));
         }
         return null;
+    }
+
+    private String resolveKeyColumn() {
+        try {
+            TableInfo tableInfo = TableInfoHelper.getTableInfo(currentModelClass());
+            if (tableInfo == null) {
+                return null;
+            }
+            return normalizeOrderColumn(tableInfo.getKeyColumn());
+        } catch (Exception e) {
+            log.warn("解析主键排序字段失败");
+            return null;
+        }
     }
 
     private String normalizeOrderColumn(String column) {
