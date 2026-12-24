@@ -335,7 +335,7 @@ export default {
         },
         getFirmwareTypeName(type) {
             const firmwareType = this.firmwareTypes.find(item => item.key === type)
-            return firmwareType ? firmwareType.name : type
+            return firmwareType ? this.$dbt('dict', `FIRMWARE_TYPE.${type}`, firmwareType.name) : type
         },
     },
 };

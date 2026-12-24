@@ -3,6 +3,7 @@ import Vue from 'vue';
 import Vuex from 'vuex';
 import Api from '../apis/api';
 import Constant from '../utils/constant';
+import { dbt } from '@/plugins/dbt';
 
 Vue.use(Vuex)
 
@@ -65,7 +66,14 @@ export default new Vuex.Store({
       return new Promise((resolve) => {
         Api.user.getPubConfig(({ data }) => {
           if (data.code === 0) {
-            commit('setPubConfig', data.data);
+            const config = data.data || {};
+            if (config.mobileAreaList) {
+              config.mobileAreaList = config.mobileAreaList.map(item => ({
+                ...item,
+                name: dbt('dict', `MOBILE_AREA.${item.key}`, item.name)
+              }));
+            }
+            commit('setPubConfig', config);
           }
           resolve();
         });
