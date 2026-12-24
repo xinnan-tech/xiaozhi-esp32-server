@@ -176,7 +176,8 @@ export default {
         {
           prop: 'name',
           label: this.$t('common.name'),
-          align: 'center'
+          align: 'center',
+          formatter: (row) => this.$dbt('provider', row.providerCode, row.name)
         },
         {
           prop: 'fields',

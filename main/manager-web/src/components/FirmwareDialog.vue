@@ -15,7 +15,7 @@
       <el-form-item :label="$t('firmwareDialog.firmwareType')" prop="type">
         <el-select v-model="form.type" :placeholder="$t('firmwareDialog.firmwareTypePlaceholder')"
           class="custom-select" filterable :disabled="isTypeDisabled">
-          <el-option v-for="item in firmwareTypes" :key="item.key" :label="item.name" :value="item.key"></el-option>
+          <el-option v-for="item in firmwareTypes" :key="item.key" :label="$dbt('dict', `FIRMWARE_TYPE.${item.key}`, item.name)" :value="item.key"></el-option>
         </el-select>
       </el-form-item>
       <el-form-item :label="$t('firmwareDialog.version')" prop="version">
