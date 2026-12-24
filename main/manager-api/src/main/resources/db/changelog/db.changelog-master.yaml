@@ -802,3 +802,22 @@ databaseChangeLog:
         - sqlFile:
             encoding: utf8
             path: classpath:db/changelog/202612081500.sql
+  # Language seed (SEED_LANG). Context-gated: only the matching language's
+  # changeSet runs. Default SEED_LANG=zh runs neither, keeping the Chinese
+  # source seed. These are additive UPDATEs keyed by stable ids.
+  - changeSet:
+      id: 202612241200
+      author: claytonsilva
+      context: en
+      changes:
+        - sqlFile:
+            encoding: utf8
+            path: classpath:db/changelog/202612241200.sql
+  - changeSet:
+      id: 202612241201
+      author: claytonsilva
+      context: pt
+      changes:
+        - sqlFile:
+            encoding: utf8
+            path: classpath:db/changelog/202612241201.sql
