@@ -77,10 +77,13 @@ describe('date utilities', () => {
     });
 
     it('returns formatted date unchanged when addDay is falsy', () => {
-      // The implementation has a quirk: `if (!addDay)` adds the days (the condition is inverted),
-      // so passing 0 with a date input still applies it (no-op since 0).
       const result = date.formatAddDate('2026-09-02', 'yyyy-MM-dd', 0);
       expect(result).toBe('2026-09-02');
+    });
+
+    it('adds days when addDay is truthy', () => {
+      const result = date.formatAddDate('2026-09-02', 'yyyy-MM-dd', 5);
+      expect(result).toBe('2026-09-07');
     });
 
     it('formats with the default pattern when none given', () => {
