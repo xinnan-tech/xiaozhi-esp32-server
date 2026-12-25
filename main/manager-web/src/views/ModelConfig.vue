@@ -155,9 +155,19 @@
               <el-table-column
                 :label="$t('modelConfig.action')"
                 align="center"
-                width="210px"
+                width="260px"
               >
                 <template slot-scope="scope">
+                  <el-button
+                    v-if="activeTab === 'llm'"
+                    type="text"
+                    size="mini"
+                    :loading="!!scope.row._testing"
+                    class="edit-btn"
+                    @click="handleTestModel(scope.row)"
+                  >
+                    {{ $t("modelConfig.test") }}
+                  </el-button>
                   <el-button
                     type="text"
                     size="mini"
@@ -502,6 +512,49 @@ export default {
       });
     },
 
+    // 测试模型配置连通性
+    handleTestModel(row) {
+      if (row._testing) return;
+      this.$set(row, "_testing", true);
+      const done = (ok, msg) => {
+        this.$set(row, "_testing", false);
+        if (ok) {
+          this.$message.success(msg);
+        } else {
+          this.$message.error(msg);
+        }
+      };
+      Api.model.testModel(
+        row.id,
+        ({ data }) => {
+          const result = data && data.data;
+          if (result && result.success) {
+            const reply = result.reply
+              ? `，回复: ${String(result.reply).slice(0, 60)}`
+              : "";
+            done(
+              true,
+              `${this.$t("modelConfig.testSuccess")} (${result.latencyMs || 0}ms)${reply}`
+            );
+          } else {
+            done(
+              false,
+              `${this.$t("modelConfig.testFailed")}: ${
+                (result && result.message) || (data && data.msg) || ""
+              }`
+            );
+          }
+        },
+        (err) => {
+          done(
+            false,
+            `${this.$t("modelConfig.testFailed")}: ${
+              (err && (err.msg || err.message)) || ""
+            }`
+          );
+        }
+      );
+    },
     // 获取模型配置列表
     loadData() {
       this.loading = true; // 开始加载
