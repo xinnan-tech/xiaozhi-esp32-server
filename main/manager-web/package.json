@@ -9,7 +9,7 @@
     "build": "vue-cli-service build",
     "test:contract": "node --test tests/*Contract.test.mjs",
     "test:unit": "vitest run",
-    "test": "npm run test:contract && npm run test:unit",
+    "test": "npm run check:i18n && npm run test:contract && npm run test:unit",
     "analyze": "cross-env ANALYZE=true vue-cli-service build"
   },
   "dependencies": {
