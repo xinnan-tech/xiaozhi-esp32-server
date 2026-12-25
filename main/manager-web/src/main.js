@@ -10,11 +10,14 @@ import locale from 'element-ui/lib/locale'
 import './styles/global.scss';
 import { register as registerServiceWorker } from './registerServiceWorker';
 import featureManager from './utils/featureManager';
+import dbt from './plugins/dbt';
 
 // 创建事件总线，用于组件间通信
 Vue.prototype.$eventBus = new Vue();
 
 Vue.use(ElementUI);
+// $dbt: localize user-facing DB data (model/provider/dict/field/param)
+Vue.use(dbt);
 locale.i18n((key, value) => i18n.t(key, value))
 
 Vue.config.productionTip = false

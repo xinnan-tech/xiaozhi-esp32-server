@@ -292,7 +292,7 @@ export default {
 
       Api.model.getModelProviders(this.modelType, (data) => {
         this.providers = data.map((item) => ({
-          label: item.name,
+          label: this.$dbt('provider', item.providerCode, item.name),
           value: String(item.providerCode),
         }));
         this.providersLoaded = true;
@@ -310,7 +310,7 @@ export default {
         );
         if (provider) {
           this.dynamicCallInfoFields = JSON.parse(provider.fields || "[]").map((f) => ({
-            label: f.label,
+            label: this.$dbt('field', f.label, f.label),
             prop: f.key,
             type:
               f.type === "dict"

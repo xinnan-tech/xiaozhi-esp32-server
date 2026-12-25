@@ -120,11 +120,14 @@
                         </template>
                       </el-table-column>
                       <el-table-column
-                        prop="remark"
                         :label="$t('paramManagement.remark')"
                         min-width="200"
                         show-overflow-tooltip
-                      />
+                      >
+                        <template slot-scope="scope">
+                          {{ $dbt('param', scope.row.paramCode, scope.row.remark) }}
+                        </template>
+                      </el-table-column>
                       <el-table-column
                         :label="$t('paramManagement.operation')"
                         width="120"
