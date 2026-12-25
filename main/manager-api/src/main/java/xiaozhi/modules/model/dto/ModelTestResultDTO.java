@@ -19,8 +19,11 @@ public class ModelTestResultDTO implements Serializable {
     @Schema(description = "结果说明")
     private String message;
 
-    @Schema(description = "耗时(毫秒)")
+    @Schema(description = "总耗时(毫秒，从发出请求到流式响应结束)")
     private Long latencyMs;
+
+    @Schema(description = "首字延迟(毫秒，流式响应首个内容增量到达时间；非流式响应或未取到内容时为空)")
+    private Long firstTokenMs;
 
     @Schema(description = "上游 HTTP 状态码")
     private Integer status;

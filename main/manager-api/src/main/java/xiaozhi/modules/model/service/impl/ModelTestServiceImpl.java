@@ -1,5 +1,8 @@
 package xiaozhi.modules.model.service.impl;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,6 +25,7 @@ import xiaozhi.modules.model.service.ModelTestService;
 
 /**
  * 模型连通性测试实现：对 OpenAI 兼容的 LLM 配置发送一次最小 chat/completions 请求。
+ * 使用 stream=true 流式请求，记录首个内容增量到达时间（TTFT）与整次请求总耗时。
  */
 @Slf4j
 @Service
@@ -30,7 +34,9 @@ public class ModelTestServiceImpl implements ModelTestService {
 
     private static final int CONNECT_TIMEOUT_MS = 5000;
     private static final int READ_TIMEOUT_MS = 15000;
+    private static final int STREAM_TOTAL_TIMEOUT_MS = 30000;
     private static final int MAX_ERROR_LENGTH = 300;
+    private static final int MAX_STREAM_CHARS = 256 * 1024;
 
     // 需要禁用思考模式的平台域名及其对应参数（与 OpenAIStyleLLMServiceImpl 保持一致）
     private static final Map<String, Map<String, Object>> THINKING_DISABLED_DOMAINS = new LinkedHashMap<>();
@@ -115,23 +121,32 @@ public class ModelTestServiceImpl implements ModelTestService {
         requestBody.put("model", modelName);
         requestBody.put("messages", List.of(Map.of("role", "user", "content", "ping")));
         requestBody.put("max_tokens", 16);
-        requestBody.put("stream", false);
+        requestBody.put("stream", true);
         applyThinkingDisabled(baseUrl, requestBody);
 
         log.debug("模型连通性测试请求: url={}, model={}, apiKeyLength={}", apiUrl, modelName, apiKey.length());
 
         long start = System.currentTimeMillis();
-        int status;
-        String responseBody;
         try (HttpResponse response = HttpRequest.post(apiUrl)
                 .header("Content-Type", "application/json")
                 .header("Authorization", "Bearer " + apiKey)
+                .header("Accept-Encoding", "identity")
                 .body(JSONUtil.toJsonStr(requestBody))
                 .setConnectionTimeout(CONNECT_TIMEOUT_MS)
                 .setReadTimeout(READ_TIMEOUT_MS)
-                .execute()) {
-            status = response.getStatus();
-            responseBody = response.body();
+                // 异步模式：拿到响应头即返回，body 留待流式读取，用于测量首字延迟（TTFT）
+                .executeAsync()) {
+            int status = response.getStatus();
+            result.setStatus(status);
+            if (status < 200 || status >= 300) {
+                String errorBody = safeReadBody(response);
+                result.setLatencyMs(System.currentTimeMillis() - start);
+                result.setSuccess(false);
+                result.setMessage("接口返回状态码 " + status + ": " + extractError(errorBody));
+                log.warn("模型连通性测试失败，状态码：{}，响应：{}", status, errorBody);
+                return result;
+            }
+            return parseStreamResponse(response, start, result);
         } catch (Exception e) {
             result.setLatencyMs(System.currentTimeMillis() - start);
             result.setSuccess(false);
@@ -139,33 +154,137 @@ public class ModelTestServiceImpl implements ModelTestService {
             log.warn("模型连通性测试连接失败: {}", e.getMessage());
             return result;
         }
+    }
 
-        result.setLatencyMs(System.currentTimeMillis() - start);
-        result.setStatus(status);
-        if (status >= 200 && status < 300) {
-            try {
-                JSONObject json = JSONUtil.parseObj(responseBody);
-                JSONArray choices = json.getJSONArray("choices");
-                if (choices != null && !choices.isEmpty()) {
-                    JSONObject choice = choices.getJSONObject(0);
-                    JSONObject message = choice == null ? null : choice.getJSONObject("message");
-                    result.setSuccess(true);
-                    result.setReply(message == null ? null : message.getStr("content"));
-                    result.setMessage("模型连通测试成功");
-                } else {
+    /**
+     * 解析流式（SSE）响应；若上游忽略 stream=true 返回普通 JSON，则回退为非流式解析。
+     */
+    private ModelTestResultDTO parseStreamResponse(HttpResponse response, long start, ModelTestResultDTO result)
+            throws Exception {
+        Long firstTokenMs = null;
+        boolean sawChoice = false;
+        boolean sawSseData = false;
+        StringBuilder reply = new StringBuilder();
+        StringBuilder raw = new StringBuilder();
+
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(response.bodyStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                long now = System.currentTimeMillis();
+                if (now - start > STREAM_TOTAL_TIMEOUT_MS) {
+                    result.setLatencyMs(now - start);
                     result.setSuccess(false);
-                    result.setMessage("接口返回成功但未包含 choices，无法确认模型可用");
+                    result.setMessage("读取响应超时（超过 " + (STREAM_TOTAL_TIMEOUT_MS / 1000) + " 秒）");
+                    return result;
                 }
-            } catch (Exception e) {
-                result.setSuccess(false);
-                result.setMessage("响应解析失败: " + truncate(e.getMessage(), MAX_ERROR_LENGTH));
+                if (raw.length() < MAX_STREAM_CHARS) {
+                    raw.append(line).append('\n');
+                }
+                String trimmed = line.trim();
+                if (trimmed.isEmpty() || trimmed.startsWith(":")) {
+                    continue;
+                }
+                if (!trimmed.startsWith("data:")) {
+                    continue;
+                }
+                sawSseData = true;
+                String payload = trimmed.substring("data:".length()).trim();
+                if ("[DONE]".equals(payload)) {
+                    break;
+                }
+                JSONObject chunk;
+                try {
+                    chunk = JSONUtil.parseObj(payload);
+                } catch (Exception ignored) {
+                    // 忽略无法解析的保活/注释类数据
+                    continue;
+                }
+                Object chunkError = chunk.get("error");
+                if (chunkError != null && !"null".equalsIgnoreCase(String.valueOf(chunkError))) {
+                    result.setLatencyMs(System.currentTimeMillis() - start);
+                    result.setSuccess(false);
+                    result.setMessage("接口返回错误: " + extractError(payload));
+                    return result;
+                }
+                JSONArray choices = chunk.getJSONArray("choices");
+                if (choices == null || choices.isEmpty()) {
+                    continue;
+                }
+                sawChoice = true;
+                JSONObject choice = choices.getJSONObject(0);
+                JSONObject delta = choice == null ? null : choice.getJSONObject("delta");
+                if (delta == null) {
+                    continue;
+                }
+                String content = delta.getStr("content");
+                String reasoning = delta.getStr("reasoning_content");
+                if (StringUtils.isEmpty(reasoning)) {
+                    // 部分 OpenAI 兼容网关（如 OmniRoute）将思考增量放在 delta.reasoning
+                    reasoning = delta.getStr("reasoning");
+                }
+                if (firstTokenMs == null && (StringUtils.isNotEmpty(content) || StringUtils.isNotEmpty(reasoning))) {
+                    firstTokenMs = System.currentTimeMillis() - start;
+                }
+                if (StringUtils.isNotEmpty(content)) {
+                    reply.append(content);
+                }
             }
-        } else {
+        }
+
+        long elapsed = System.currentTimeMillis() - start;
+        result.setLatencyMs(elapsed);
+
+        // 上游未按 SSE 返回（没有 data: 行）：按普通 JSON 响应解析
+        if (!sawSseData) {
+            return parseNonStreamBody(raw.toString(), result, elapsed);
+        }
+        if (!sawChoice) {
             result.setSuccess(false);
-            result.setMessage("接口返回状态码 " + status + ": " + extractError(responseBody));
-            log.warn("模型连通性测试失败，状态码：{}，响应：{}", status, responseBody);
+            result.setMessage("接口返回成功但未包含 choices，无法确认模型可用");
+            return result;
+        }
+        result.setSuccess(true);
+        result.setFirstTokenMs(firstTokenMs);
+        result.setReply(reply.length() > 0 ? reply.toString() : null);
+        result.setMessage("模型连通测试成功");
+        return result;
+    }
+
+    private ModelTestResultDTO parseNonStreamBody(String body, ModelTestResultDTO result, long elapsed) {
+        result.setLatencyMs(elapsed);
+        try {
+            JSONObject json = JSONUtil.parseObj(body);
+            Object jsonError = json.get("error");
+            if (jsonError != null && !"null".equalsIgnoreCase(String.valueOf(jsonError))) {
+                result.setSuccess(false);
+                result.setMessage("接口返回错误: " + extractError(body));
+                return result;
+            }
+            JSONArray choices = json.getJSONArray("choices");
+            if (choices != null && !choices.isEmpty()) {
+                JSONObject choice = choices.getJSONObject(0);
+                JSONObject message = choice == null ? null : choice.getJSONObject("message");
+                result.setSuccess(true);
+                result.setReply(message == null ? null : message.getStr("content"));
+                result.setMessage("模型连通测试成功");
+            } else {
+                result.setSuccess(false);
+                result.setMessage("接口返回成功但未包含 choices，无法确认模型可用");
+            }
+        } catch (Exception e) {
+            result.setSuccess(false);
+            result.setMessage("响应解析失败: " + truncate(e.getMessage(), MAX_ERROR_LENGTH));
         }
         return result;
+    }
+
+    private String safeReadBody(HttpResponse response) {
+        try {
+            return response.body();
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     private String buildChatCompletionsUrl(String baseUrl) {
