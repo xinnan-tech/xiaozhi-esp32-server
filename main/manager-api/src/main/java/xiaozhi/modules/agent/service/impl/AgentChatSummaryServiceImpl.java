@@ -100,7 +100,7 @@ public class AgentChatSummaryServiceImpl implements AgentChatSummaryService {
             }
 
             String agentId = device.getAgentId();
-            String memModelId = agentService.getAgentById(agentId).getMemModelId();
+            String memModelId = agentService.getAgentByIdForServerAccess(agentId).getMemModelId();
 
             if (memModelId == null || memModelId.equals(Constant.MEMORY_MEM_REPORT_ONLY)) {
                 log.info("会话 {} 使用仅上报聊天记录模式，跳过记忆总结", sessionId);
@@ -181,7 +181,7 @@ public class AgentChatSummaryServiceImpl implements AgentChatSummaryService {
                 return null;
             }
 
-            AgentInfoVO agentInfo = agentService.getAgentById(agentId);
+            AgentInfoVO agentInfo = agentService.getAgentByIdForServerAccess(agentId);
             if (agentInfo == null) {
                 return null;
             }
@@ -389,7 +389,7 @@ public class AgentChatSummaryServiceImpl implements AgentChatSummaryService {
             }
 
             // 获取智能体信息
-            AgentInfoVO agentInfo = agentService.getAgentById(agentId);
+            AgentInfoVO agentInfo = agentService.getAgentByIdForServerAccess(agentId);
             if (agentInfo == null) {
                 return null;
             }
@@ -464,7 +464,7 @@ public class AgentChatSummaryServiceImpl implements AgentChatSummaryService {
             }
 
             // 获取智能体信息
-            AgentInfoVO agentInfo = agentService.getAgentById(agentId);
+            AgentInfoVO agentInfo = agentService.getAgentByIdForServerAccess(agentId);
             if (agentInfo == null) {
                 return null;
             }
