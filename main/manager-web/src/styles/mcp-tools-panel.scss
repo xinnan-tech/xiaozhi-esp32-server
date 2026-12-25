@@ -1,0 +1,75 @@
+.mcp-container {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 24px;
+  // 两个页签共用可视高度，切换或加载工具时不移动标签栏。
+  height: clamp(240px, 36vh, 280px);
+  padding-bottom: 50px;
+
+  > * { min-width: 0; min-height: 0; }
+  > .mcp-left { overflow-y: auto; }
+  > :not(.mcp-left) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+}
+
+.mcp-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  margin: 5px 0 20px;
+
+  .bold-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: bold;
+    line-height: 24px;
+  }
+
+  .enabled-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    color: #606266;
+  }
+}
+
+.mcp-tools-list {
+  max-height: 220px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+
+  .tool-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 12px;
+  }
+
+  .tool-check-item {
+    min-width: 0;
+    padding: 2px 0;
+
+    .el-checkbox { display: flex; align-items: center; margin-right: 0; }
+    ::v-deep .el-checkbox__label {
+      min-width: 0;
+      font-size: 13px;
+      line-height: 20px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
+
+  .no-tools { text-align: center; color: #909399; font-size: 14px; padding: 10px 0; }
+}
+
+@media (max-width: 650px) {
+  .mcp-container { height: clamp(360px, 60vh, 520px); }
+  .mcp-container, .mcp-tools-list .tool-grid { grid-template-columns: minmax(0, 1fr); }
+}

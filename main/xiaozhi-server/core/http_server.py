@@ -42,7 +42,12 @@ class SimpleHttpServer:
             if port:
                 app = web.Application()
 
-                if not read_config_from_api:
+                if read_config_from_api:
+                    from core.api.shared_mcp_handler import SharedMcpHandler
+
+                    app.router.add_get('/internal/shared-mcp/catalog', SharedMcpHandler(self.config).get,
+                                       allow_head=False)
+                else:
                     # 如果没有开启智控台，只是单模块运行，就需要再添加简单OTA接口，用于下发websocket接口
                     app.add_routes(
                         [

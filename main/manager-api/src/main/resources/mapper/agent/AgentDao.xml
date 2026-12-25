@@ -30,6 +30,10 @@
         <result column="summaryMemory" property="summaryMemory"/>
         <result column="langCode" property="langCode"/>
         <result column="language" property="language"/>
+        <result column="mcpServerDisabledTools" property="mcpServerDisabledTools"
+                typeHandler="com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler"/>
+        <result column="mcpEndpointDisabledTools" property="mcpEndpointDisabledTools"
+                typeHandler="com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler"/>
         <result column="sort" property="sort"/>
         <result column="creator" property="creator"/>
         <result column="createdAt" property="createdAt"/>
@@ -42,6 +46,14 @@
             <result column="pluginId" property="pluginId"/>
             <result column="paramInfo" property="paramInfo"/>
         </collection>
+    </resultMap>
+
+    <!-- ai_agent 原样列映射：JSON 列需要显式 typeHandler 才能进 List<String> -->
+    <resultMap id="AgentEntityMap" type="xiaozhi.modules.agent.entity.AgentEntity" autoMapping="true">
+        <result column="mcp_server_disabled_tools" property="mcpServerDisabledTools"
+                typeHandler="com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler"/>
+        <result column="mcp_endpoint_disabled_tools" property="mcpEndpointDisabledTools"
+                typeHandler="com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler"/>
     </resultMap>
 
     <select id="selectAgentInfoById" resultMap="AgentInfoMap">
@@ -67,6 +79,8 @@
                a.summary_memory    AS summaryMemory,
                a.lang_code         AS langCode,
                a.language          AS language,
+               a.mcp_endpoint_disabled_tools AS mcpEndpointDisabledTools,
+               a.mcp_server_disabled_tools AS mcpServerDisabledTools,
                a.sort,
                a.creator,
                a.created_at        AS createdAt,
@@ -82,7 +96,7 @@
         ORDER BY f.id ASC
     </select>
 
-    <select id="selectByIdForUpdate" resultType="xiaozhi.modules.agent.entity.AgentEntity">
+    <select id="selectByIdForUpdate" resultMap="AgentEntityMap">
         SELECT *
         FROM ai_agent
         WHERE id = #{agentId}
@@ -111,6 +125,8 @@
             summary_memory = #{agent.summaryMemory,jdbcType=LONGVARCHAR},
             lang_code = #{agent.langCode,jdbcType=VARCHAR},
             language = #{agent.language,jdbcType=VARCHAR},
+            mcp_endpoint_disabled_tools = #{agent.mcpEndpointDisabledTools,typeHandler=com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler,jdbcType=VARCHAR},
+            mcp_server_disabled_tools = #{agent.mcpServerDisabledTools,typeHandler=com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler,jdbcType=VARCHAR},
             sort = #{agent.sort,jdbcType=INTEGER},
             updater = #{agent.updater,jdbcType=BIGINT},
             updated_at = #{agent.updatedAt,jdbcType=TIMESTAMP}

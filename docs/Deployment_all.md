@@ -1,5 +1,5 @@
-# 部署架构图
-![请参考-全模块安装架构图](../docs/images/deploy2.png)
+# 数据流向图
+![数据流向图](../docs/images/deploy2.png)
 # 方式一：Docker运行全模块
 `0.8.2`版本开始，本项目发行的docker镜像只支持`x86架构`，如果需要在`arm64架构`的CPU上部署，可按照[这个教程](docker-build.md)在本机编译`arm64的镜像`。
 
@@ -198,7 +198,7 @@ docker logs -f xiaozhi-esp32-server
 ```
 25-02-23 12:01:09[core.websocket_server] - INFO - Websocket地址是      ws://xxx.xx.xx.xx:8000/xiaozhi/v1/
 25-02-23 12:01:09[core.websocket_server] - INFO - =======上面的地址是websocket协议地址，请勿用浏览器访问=======
-25-02-23 12:01:09[core.websocket_server] - INFO - 如想测试websocket请启动digital-human模块，打开浏览器交互测试
+25-02-23 12:01:09[core.websocket_server] - INFO - 如想测试websocket请打开main/test-voice/test_page.html交互测试
 25-02-23 12:01:09[core.websocket_server] - INFO - =======================================================
 ```
 
@@ -431,7 +431,7 @@ python app.py
 ```
 25-02-23 12:01:09[core.websocket_server] - INFO - Server is running at ws://xxx.xx.xx.xx:8000/xiaozhi/v1/
 25-02-23 12:01:09[core.websocket_server] - INFO - =======上面的地址是websocket协议地址，请勿用浏览器访问=======
-25-02-23 12:01:09[core.websocket_server] - INFO - 如想测试websocket请启动digital-human模块，打开浏览器交互测试
+25-02-23 12:01:09[core.websocket_server] - INFO - 如想测试websocket请打开main/test-voice/test_page.html交互测试
 25-02-23 12:01:09[core.websocket_server] - INFO - =======================================================
 ```
 

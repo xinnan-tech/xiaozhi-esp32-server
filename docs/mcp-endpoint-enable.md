@@ -39,7 +39,8 @@ docker logs -f mcp-endpoint-server
 ```
 250705 13:04:20[0.0.7][src.server]-INFO-=====下面的地址分别是智控台/多模块MCP接入点地址====
 250705 13:04:20[0.0.7][src.server]-INFO-智控台MCP参数配置: http://172.22.0.2:8004/mcp_endpoint/health?key=abc
-250705 13:04:20[0.0.7][src.server]-INFO-单模块部署MCP接入点: ws://172.22.0.2:8004/mcp_endpoint/mcp/?token=abc
+250705 13:04:20[0.0.7][src.server]-INFO-单模块部署MCP接入点: ws://172.22.0.2:8004/mcp_endpoint/mcp/?token=def
+250705 13:04:20[0.0.7][src.server]-INFO-多模块部署MCP接入点: ws://172.22.0.2:8004/mcp_endpoint/mcp/?token=def
 250705 13:04:20[0.0.7][src.server]-INFO-=====请根据具体部署选择使用，请勿泄露给任何人======
 ```
 
@@ -53,12 +54,12 @@ docker logs -f mcp-endpoint-server
 原来我的接口地址
 ```
 智控台MCP参数配置: http://172.22.0.2:8004/mcp_endpoint/health?key=abc
-单模块部署MCP接入点: ws://172.22.0.2:8004/mcp_endpoint/mcp/?token=abc
+单模块部署MCP接入点: ws://172.22.0.2:8004/mcp_endpoint/mcp/?token=def
 ```
 就要改成
 ```
 智控台MCP参数配置: http://192.168.1.25:8004/mcp_endpoint/health?key=abc
-单模块部署MCP接入点: ws://192.168.1.25:8004/mcp_endpoint/mcp/?token=abc
+单模块部署MCP接入点: ws://192.168.1.25:8004/mcp_endpoint/mcp/?token=def
 ```
 
 改好后，请使用浏览器直接访问`智控台MCP参数配置`。当浏览器出现类似这样的代码，说明是成功了。
@@ -104,21 +105,21 @@ log:
 
 # 此处可能还更多配置
 
-mcp_endpoint: ws://192.168.1.25:8004/mcp_endpoint/mcp/?token=abc
+mcp_endpoint: ws://192.168.1.25:8004/mcp_endpoint/mcp/?token=def
 ```
 
 配置好后，启动单模块会输出如下的日志。
 ```
-250705 13:04:20[0.9.8_00000000000000][core.utils.modules_initialize]-INFO-初始化组件: vad成功 SileroVAD
-250705 13:04:20[0.9.8_00000000000000][core.utils.modules_initialize]-INFO-初始化组件: asr成功 FunASRServer
-250705 13:04:20[0.9.8_00000000000000][__main__]-INFO-OTA接口是          http://192.168.1.25:8003/xiaozhi/ota/
-250705 13:04:20[0.9.8_00000000000000][__main__]-INFO-视觉分析接口是     http://192.168.1.25:8003/mcp/vision/explain
-250705 13:04:20[0.9.8_00000000000000][__main__]-INFO-mcp接入点是        ws://192.168.1.25:8004/mcp_endpoint/mcp/?token=abc
-250705 13:04:20[0.9.8_00000000000000][__main__]-INFO-Websocket地址是    ws://192.168.1.25:8000/xiaozhi/v1/
-250705 13:04:20[0.9.8_00000000000000][__main__]-INFO-=======上面的地址是websocket协议地址，请勿用浏览器访问=======
-250705 13:04:20[0.9.8_00000000000000][__main__]-INFO-如想测试websocket请启动digital-human模块，打开浏览器交互测试
-250705 13:04:20[0.9.8_00000000000000][__main__]-INFO-=============================================================
+250705 13:04:20[0.9.9_00000000000000][core.utils.modules_initialize]-INFO-初始化组件: vad成功 SileroVAD
+250705 13:04:20[0.9.9_00000000000000][core.utils.modules_initialize]-INFO-初始化组件: asr成功 FunASRServer
+250705 13:04:20[0.9.9_00000000000000][__main__]-INFO-OTA接口是          http://192.168.1.25:8003/xiaozhi/ota/
+250705 13:04:20[0.9.9_00000000000000][__main__]-INFO-视觉分析接口是     http://192.168.1.25:8003/mcp/vision/explain
+250705 13:04:20[0.9.9_00000000000000][__main__]-INFO-mcp接入点是        ws://192.168.1.25:8004/mcp_endpoint/mcp/?token=def
+250705 13:04:20[0.9.9_00000000000000][__main__]-INFO-Websocket地址是    ws://192.168.1.25:8000/xiaozhi/v1/
+250705 13:04:20[0.9.9_00000000000000][__main__]-INFO-=======上面的地址是websocket协议地址，请勿用浏览器访问=======
+250705 13:04:20[0.9.9_00000000000000][__main__]-INFO-如想测试websocket请打开main/test-voice/test_page.html交互测试
+250705 13:04:20[0.9.9_00000000000000][__main__]-INFO-=============================================================
 ```
 
-如上，如果能输出类似的`mcp接入点是`中`ws://192.168.1.25:8004/mcp_endpoint/mcp/?token=abc`说明配置成功了。
+如上，如果能输出类似的`mcp接入点是`中`ws://192.168.1.25:8004/mcp_endpoint/mcp/?token=def`说明配置成功了。
 

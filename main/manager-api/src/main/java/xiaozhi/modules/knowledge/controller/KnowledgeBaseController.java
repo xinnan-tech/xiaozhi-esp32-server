@@ -27,7 +27,7 @@ import xiaozhi.common.utils.Result;
 import xiaozhi.modules.knowledge.dto.KnowledgeBaseDTO;
 import xiaozhi.modules.knowledge.service.KnowledgeBaseService;
 import xiaozhi.modules.knowledge.service.KnowledgeManagerService;
-import xiaozhi.modules.model.entity.ModelConfigEntity;
+import xiaozhi.modules.model.dto.ModelBasicInfoDTO;
 import xiaozhi.modules.security.user.SecurityUser;
 
 @AllArgsConstructor
@@ -156,8 +156,7 @@ public class KnowledgeBaseController {
     @GetMapping("/rag-models")
     @Operation(summary = "获取RAG模型列表")
     @RequiresPermissions("sys:role:normal")
-    public Result<List<ModelConfigEntity>> getRAGModels() {
-        List<ModelConfigEntity> result = knowledgeBaseService.getRAGModels();
-        return new Result<List<ModelConfigEntity>>().ok(result);
+    public Result<List<ModelBasicInfoDTO>> getRAGModels() {
+        return new Result<List<ModelBasicInfoDTO>>().ok(knowledgeBaseService.getRAGModels());
     }
 }
