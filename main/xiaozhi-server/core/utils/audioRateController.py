@@ -24,6 +24,8 @@ class AudioRateController:
         # 流控间隔（毫秒）：send_delay > 0 时用配置值，否则用 frame_duration
         self.interval_ms = send_delay if send_delay > 0 else frame_duration
         self.queue = deque()
+        # 定时消息：[(播放位置ms, 回调)]，播放推进到该位置时发出（不占播放时长）
+        self.timed_messages = []
         self.play_position = 0  # 虚拟播放位置（毫秒）
         self.start_timestamp = None  # 开始时间戳（只读，不修改）
         self.pending_send_task = None
@@ -40,6 +42,7 @@ class AudioRateController:
             # 取消任务后，任务会在下次事件循环时清理，无需阻塞等待
 
         self.queue.clear()
+        self.timed_messages.clear()
         self.play_position = 0
         self.start_timestamp = None  # 由首个音频包设置
         self._last_queue_empty_time = 0  # 重置时间
@@ -86,6 +89,28 @@ class AudioRateController:
         self.queue_empty_event.clear()
         self.queue_has_data_event.set()
 
+    def add_timed_message(self, position_ms, message_callback):
+        """添加定时消息：播放位置到达 position_ms 时发出，不占用播放时间"""
+        self.timed_messages.append((position_ms, message_callback))
+        if position_ms <= self.play_position:
+            self.queue_has_data_event.set()
+
+    async def _flush_timed_messages(self):
+        """发出所有播放位置已到达的定时消息"""
+        if not self.timed_messages:
+            return
+        due = [cb for pos, cb in self.timed_messages if pos <= self.play_position]
+        if not due:
+            return
+        self.timed_messages = [
+            (pos, cb) for pos, cb in self.timed_messages if pos > self.play_position
+        ]
+        for message_callback in due:
+            try:
+                await message_callback()
+            except Exception as e:
+                self.logger.bind(tag=TAG).error(f"发送定时消息失败: {e}")
+
     def _get_elapsed_ms(self):
         """获取已经过的时间（毫秒）"""
         if self.start_timestamp is None:
@@ -99,7 +124,10 @@ class AudioRateController:
         Args:
             send_audio_callback: 发送音频的回调函数 async def(opus_packet)
         """
+        # 空队列被定时消息唤醒时不得触碰暂停恢复计时
+        had_queue_items = bool(self.queue)
         while self.queue:
+            await self._flush_timed_messages()
             item = self.queue[0]
             item_type = item[0]
 
@@ -140,7 +168,8 @@ class AudioRateController:
                         # 时间已到，跳出等待循环
                         break
 
-                # 时间已到，从队列移除并发送
+                # 发帧前先发已到期的定时消息
+                await self._flush_timed_messages()
                 self.queue.popleft()
                 self.play_position += self.interval_ms
                 try:
@@ -149,10 +178,16 @@ class AudioRateController:
                     self.logger.bind(tag=TAG).error(f"发送音频失败: {e}")
                     raise
 
-        # 队列处理完后清除事件
-        self.queue_empty_event.set()
-        self.queue_has_data_event.clear()
-        self._last_queue_empty_time = time.monotonic()  # 记录队列清空时间
+        await self._flush_timed_messages()
+        if self.queue:
+            # flush期间有新音频入队，不清事件，留给下一轮处理
+            return
+        if had_queue_items:
+            self.queue_empty_event.set()
+            self.queue_has_data_event.clear()
+            self._last_queue_empty_time = time.monotonic()
+        else:
+            self.queue_has_data_event.clear()
 
     def start_sending(self, send_audio_callback):
         """

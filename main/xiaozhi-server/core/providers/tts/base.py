@@ -480,10 +480,9 @@ class TTSProviderBase(ABC):
                 # 收到下一个文本开始或会话结束时进行上报
                 if sentence_type is not SentenceType.MIDDLE:
                     if self.report_on_last:
-                        # 累积模式：适用于全程只有一个语音流的TTS（如seed-tts-2.0）
-                        # FIRST时只记录文本，音频持续累积，仅在LAST时统一上报
+                        # 累积模式：FIRST累积文本（字幕按句分次下发），LAST时统一上报
                         if text:
-                            enqueue_text = text
+                            enqueue_text = text if enqueue_text is None else enqueue_text + text
                         if sentence_type == SentenceType.LAST:
                             enqueue_tts_report(self.conn, enqueue_text, enqueue_audio)
                             enqueue_audio = []

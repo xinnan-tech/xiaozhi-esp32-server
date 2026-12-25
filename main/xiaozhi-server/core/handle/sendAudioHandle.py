@@ -27,6 +27,11 @@ async def sendAudioMessage(conn: "ConnectionHandler", sentenceType, audios, text
         conn.tts.tts_audio_first_sentence = False
 
     if sentenceType == SentenceType.FIRST:
+        show_at_ms = None
+        # 位置与字幕FIRST一一对应，须无条件消费
+        pop_position = getattr(conn.tts, "pop_subtitle_show_position", None)
+        if pop_position and text:
+            show_at_ms = pop_position()
         # 同一句子的后续消息加入流控队列，其他情况立即发送
         if (
             hasattr(conn, "audio_rate_controller")
@@ -34,9 +39,15 @@ async def sendAudioMessage(conn: "ConnectionHandler", sentenceType, audios, text
             and getattr(conn, "audio_flow_control", {}).get("sentence_id")
             == conn.sentence_id
         ):
-            conn.audio_rate_controller.add_message(
-                lambda: send_tts_message(conn, "sentence_start", text, sentence_id)
-            )
+            if show_at_ms is not None:
+                conn.audio_rate_controller.add_timed_message(
+                    show_at_ms,
+                    lambda: send_tts_message(conn, "sentence_start", text, sentence_id),
+                )
+            else:
+                conn.audio_rate_controller.add_message(
+                    lambda: send_tts_message(conn, "sentence_start", text, sentence_id)
+                )
         else:
             # 新句子或流控器未初始化，立即发送
             await send_tts_message(conn, "sentence_start", text, sentence_id)

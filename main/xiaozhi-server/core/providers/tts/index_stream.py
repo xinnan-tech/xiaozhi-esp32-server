@@ -170,7 +170,9 @@ class TTSProvider(TTSProviderBase):
 
                     self.pcm_buffer.clear()
                     self._resample_state = (b"", None)
-                    self.tts_audio_queue.put((SentenceType.FIRST, [], text, turn_id))
+                    self.tts_audio_queue.put(
+                        (SentenceType.FIRST, [], self._restore_original_text(text), turn_id)
+                    )
 
                     # 处理音频流数据
                     async for chunk in resp.content.iter_any():

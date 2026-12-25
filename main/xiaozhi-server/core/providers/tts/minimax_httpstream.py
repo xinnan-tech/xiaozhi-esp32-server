@@ -230,7 +230,9 @@ class TTSProvider(TTSProviderBase):
                         return
 
                     self.pcm_buffer.clear()
-                    self.tts_audio_queue.put((SentenceType.FIRST, [], text, turn_id))
+                    self.tts_audio_queue.put(
+                        (SentenceType.FIRST, [], self._restore_original_text(text), turn_id)
+                    )
 
                     # 处理音频流数据
                     buffer = b""

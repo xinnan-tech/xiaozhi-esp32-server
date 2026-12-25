@@ -70,6 +70,8 @@ EVENT_TTSSentenceEnd = 351
 
 EVENT_TTSResponse = 352
 
+EVENT_TTSSubtitle = 364
+
 
 class Header:
     def __init__(
@@ -201,6 +203,11 @@ class TTSProvider(TTSProviderBase):
         enable_ws_reuse_value = config.get("enable_ws_reuse", True)
         self.enable_ws_reuse = False if str(enable_ws_reuse_value).lower() == 'false' else True
         self.tts_text = ""
+        if self.resource_type:
+            self.audio_params["enable_subtitle"] = True
+        # 2.0字幕的句首播放位置（ms）
+        self._subtitle_positions = []
+        self._subtitle_emitted = False
 
         model_key_msg = check_model_key("TTS", self.access_token)
         if model_key_msg:
@@ -546,6 +553,17 @@ class TTSProvider(TTSProviderBase):
                 pass
             self.ws = None
 
+    def reset_stream_state(self):
+        super().reset_stream_state()
+        self._subtitle_positions = []
+        self._subtitle_emitted = False
+
+    def pop_subtitle_show_position(self):
+        """当前字幕的显示位置（毫秒）；无时间轴返回None表示立即显示"""
+        if self._subtitle_positions:
+            return self._subtitle_positions.pop(0)
+        return None
+
     async def _start_monitor_tts_response(self):
         """监听TTS响应 - 长期运行"""
         self.ensure_encoder()
@@ -592,6 +610,17 @@ class TTSProvider(TTSProviderBase):
                         self.opus_encoder.encode_pcm_to_opus_stream(
                             b"", True, self.opus_handler_for_sentence(sentence_id)
                         )
+                        if self.resource_type and not self._subtitle_emitted:
+                            # 字幕仅支持中英文，无字幕时退回整段文本
+                            fallback_text = self.get_tts_text(sentence_id)
+                            if fallback_text:
+                                logger.bind(tag=TAG).info(
+                                    f"句子语音生成成功： {fallback_text}"
+                                )
+                                self.tts_audio_queue.put(
+                                    (SentenceType.FIRST, [], fallback_text, sentence_id)
+                                )
+                                self.clear_tts_text(sentence_id)
                         self._process_before_stop_play_files(sentence_id)
                         # 非复用模式下，会话结束后发送 FinishConnection
                         if not self.enable_ws_reuse:
@@ -610,21 +639,26 @@ class TTSProvider(TTSProviderBase):
                         # 将TTS服务返回的替换后文本还原为原始文本，用于字幕显示
                         display_text = self._restore_original_text(self.tts_text)
                         self.tts_audio_queue.put((SentenceType.FIRST, [], display_text, sentence_id))
+                    elif self.resource_type and event == EVENT_TTSSubtitle:
+                        # 用句首startTime作显示位置，流控器在该句音频开播前发出
+                        subtitle_data = json.loads(res.payload.decode("utf-8"))
+                        display_text = self._restore_original_text(subtitle_data.get("text") or "")
+                        if display_text:
+                            logger.bind(tag=TAG).info(f"句子语音生成成功： {display_text}")
+                            self._subtitle_emitted = True
+                            words = subtitle_data.get("words") or []
+                            # startTime单位为秒，转为毫秒
+                            if words and words[0].get("startTime") is not None:
+                                self._subtitle_positions.append(
+                                    float(words[0]["startTime"]) * 1000
+                                )
+                            self.tts_audio_queue.put(
+                                (SentenceType.FIRST, [], display_text, sentence_id)
+                            )
                     elif (
                         event == EVENT_TTSResponse
                         and res.header.message_type == AUDIO_ONLY_RESPONSE
                     ):
-                        # 处理seed-tts-2.0文本字幕
-                        if self.resource_type:
-                            tts_text = self.get_tts_text(sentence_id)
-                            if tts_text:
-                                logger.bind(tag=TAG).info(
-                                    f"句子语音生成成功： {tts_text}"
-                                )
-                                self.tts_audio_queue.put(
-                                    (SentenceType.FIRST, [], tts_text, sentence_id)
-                                )
-                                self.clear_tts_text(sentence_id)
                         self.opus_encoder.encode_pcm_to_opus_stream(
                             res.payload, False, opus_handler
                         )

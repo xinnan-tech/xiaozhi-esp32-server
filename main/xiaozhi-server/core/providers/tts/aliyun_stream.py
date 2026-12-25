@@ -38,12 +38,17 @@ class TTSProvider(TTSProviderBase):
         self.appkey = config.get("appkey")
         self.format = config.get("format", "pcm")
         self.report_on_last = True
+        # 字幕句首播放位置（ms）
+        self._subtitle_positions = []
 
         # 音色配置 - CosyVoice大模型音色
         if config.get("private_voice"):
             self.voice = config.get("private_voice")
         else:
             self.voice = config.get("voice", "longxiaochun")  # CosyVoice默认音色
+
+        # 字幕模式：首个SentenceEnd无字幕时翻False，整轮退回整段文本
+        self._subtitle_mode = True
 
         # 音频参数配置
         volume = config.get("volume", "50")
@@ -386,6 +391,17 @@ class TTSProvider(TTSProviderBase):
             self.ws = None
             self.last_active_time = None
 
+    def pop_subtitle_show_position(self):
+        """当前字幕的显示位置（毫秒）；无时间轴返回None表示立即显示"""
+        if self._subtitle_positions:
+            return self._subtitle_positions.pop(0)
+        return None
+
+    def reset_stream_state(self):
+        super().reset_stream_state()
+        self._subtitle_positions.clear()
+        self._subtitle_mode = True
+
     async def _start_monitor_tts_response(self):
         """监听TTS响应 - 长期运行"""
         self.ensure_encoder()
@@ -416,16 +432,34 @@ class TTSProvider(TTSProviderBase):
                                     (SentenceType.FIRST, [], None, turn_id)
                                 )
                             elif event_name == "SentenceEnd":
-                                # 发送缓存的数据
-                                tts_text = self.get_tts_text(turn_id)
-                                if tts_text:
+                                # 字级时间戳按句下发（ms，任务相对）
+                                subs = data.get("payload", {}).get("subtitles") or []
+                                chars = [s for s in subs if s.get("text")]
+                                if chars and self._subtitle_mode:
+                                    self._subtitle_positions.append(
+                                        chars[0].get("begin_time") or 0
+                                    )
+                                    subtitle_text = self._restore_original_text(
+                                        "".join(s["text"] for s in chars)
+                                    )
                                     logger.bind(tag=TAG).info(
-                                        f"句子语音生成成功： {tts_text}"
+                                        f"句子语音生成成功： {subtitle_text}"
                                     )
                                     self.tts_audio_queue.put(
-                                        (SentenceType.FIRST, [], tts_text, turn_id)
+                                        (SentenceType.FIRST, [], subtitle_text, turn_id)
                                     )
-                                    self.clear_tts_text(turn_id)
+                                elif not chars and self._subtitle_mode:
+                                    # 音色不支持时间戳，退回整段文本
+                                    self._subtitle_mode = False
+                                    tts_text = self.get_tts_text(turn_id)
+                                    if tts_text:
+                                        logger.bind(tag=TAG).info(
+                                            f"句子语音生成成功： {tts_text}"
+                                        )
+                                        self.tts_audio_queue.put(
+                                            (SentenceType.FIRST, [], tts_text, turn_id)
+                                        )
+                                        self.clear_tts_text(turn_id)
                             elif event_name == "SynthesisCompleted":
                                 logger.bind(tag=TAG).debug("会话结束～～")
                                 self.activate_session = False
