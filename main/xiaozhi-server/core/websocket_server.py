@@ -33,7 +33,7 @@ _setup_websockets_logger()
 from core.connection import ConnectionHandler
 from config.config_loader import get_config_from_api_async
 from core.auth import AuthManager, AuthenticationError
-from core.utils.modules_initialize import initialize_modules
+from core.utils.modules_initialize import initialize_modules, is_realtime_enabled
 from core.utils.util import check_vad_update, check_asr_update
 
 TAG = __name__
@@ -44,11 +44,19 @@ class WebSocketServer:
         self.config = config
         self.logger = setup_logging(config)
         self.config_lock = asyncio.Lock()
+        standalone_realtime = (
+            not self.config.get("read_config_from_api", False)
+            and is_realtime_enabled(self.config)
+        )
+        if standalone_realtime:
+            self.logger.bind(tag=TAG).info(
+                "单机模式已启用 Realtime 端到端实时语音模型，跳过全局 VAD/ASR 模型预加载"
+            )
         modules = initialize_modules(
             self.logger,
             self.config,
-            "VAD" in self.config["selected_module"],
-            "ASR" in self.config["selected_module"],
+            (not standalone_realtime) and ("VAD" in self.config["selected_module"]),
+            (not standalone_realtime) and ("ASR" in self.config["selected_module"]),
             "LLM" in self.config["selected_module"],
             False,
             "Memory" in self.config["selected_module"],

@@ -27,6 +27,8 @@ from core.utils.modules_initialize import (
     initialize_modules,
     initialize_tts,
     initialize_asr,
+    initialize_realtime,
+    is_realtime_enabled,
 )
 from core.handle.reportHandle import report, enqueue_tool_report
 from core.utils.report_queue import ReportQueue
@@ -148,6 +150,8 @@ class ConnectionHandler:
         self.llm = _llm
         self.memory = _memory
         self.intent = _intent
+        self.realtime = None
+        self.realtime_mode = False
 
         # 为每个连接单独管理声纹识别
         self.voiceprint_provider = None
@@ -430,6 +434,10 @@ class ConnectionHandler:
 
     def _enqueue_audio_frame(self, pcm_frame: bytes):
         """未就绪时缓冲，只保留最近约 15 秒；就绪后直接交给消费线程。"""
+        if self.realtime_mode and self.realtime is not None:
+            if self.loop is not None:
+                asyncio.create_task(self.realtime.push_pcm16k(pcm_frame))
+            return
         if self._asr_ready:
             self.asr_audio_queue.put(pcm_frame)
             return
@@ -718,15 +726,72 @@ class ConnectionHandler:
 
     def _initialize_components(self):
         try:
+            if self.need_bind:
+                if self.tts is None:
+                    self.tts = self._initialize_tts()
+                asyncio.run_coroutine_threadsafe(
+                    self.tts.open_audio_channels(self), self.loop
+                )
+                self.bind_completed_event.set()
+                return
+
+            # 检查是否启用了端到端实时语音模型（Realtime）
+            if is_realtime_enabled(self.config):
+                self.selected_module_str = build_module_string(
+                    self.config.get("selected_module", {})
+                )
+                self.logger = create_connection_logger(self.selected_module_str)
+                if self.config.get("prompt") is not None:
+                    prompt = self.prompt_manager.get_quick_prompt(
+                        self.config["prompt"]
+                    )
+                    self.change_system_prompt(prompt)
+                self._initialize_memory()
+                self._initialize_intent()
+                self._init_report_threads()
+                self._init_prompt_enhancement()
+                try:
+                    self.realtime = initialize_realtime(self.config)
+                except Exception as rt_err:
+                    self.logger.bind(tag=TAG).error(
+                        f"Realtime 初始化失败: {rt_err}"
+                    )
+                    self.realtime = None
+                if self.realtime is not None and self.realtime.is_enabled():
+                    self.realtime_mode = True
+                    # 异步启动实时语音上游会话（不阻塞初始化线程）
+                    async def _start_realtime_session():
+                        try:
+                            # 若设备支持 MCP，轮询等待其 tools/list 返回（最多 1.5s），就绪即连
+                            if self.features and self.features.get("mcp"):
+                                for _ in range(30):
+                                    mcp_client = getattr(self, "mcp_client", None)
+                                    if mcp_client is not None and mcp_client.is_ready():
+                                        break
+                                    await asyncio.sleep(0.05)
+                            await self.realtime.open_session(self)
+                        except Exception as open_err:
+                            err_desc = f"{type(open_err).__name__}: {open_err}"
+                            self.logger.bind(tag=TAG).error(
+                                f"启动 Realtime 会话失败: {err_desc}"
+                            )
+                            await send_tts_message(
+                                self,
+                                "sentence_start",
+                                f"实时语音连接失败: {err_desc}",
+                            )
+
+                    asyncio.run_coroutine_threadsafe(
+                        _start_realtime_session(), self.loop
+                    )
+                    return
+
             if self.tts is None:
                 self.tts = self._initialize_tts()
             # 打开语音合成通道
             asyncio.run_coroutine_threadsafe(
                 self.tts.open_audio_channels(self), self.loop
             )
-            if self.need_bind:
-                self.bind_completed_event.set()
-                return
             self.selected_module_str = build_module_string(
                 self.config.get("selected_module", {})
             )
@@ -1012,6 +1077,11 @@ class ConnectionHandler:
             self.config["selected_module"]["VLLM"] = private_config["selected_module"][
                 "VLLM"
             ]
+        if private_config.get("Realtime", None) is not None:
+            self.config["Realtime"] = private_config["Realtime"]
+            self.config["selected_module"]["Realtime"] = private_config[
+                "selected_module"
+            ]["Realtime"]
         if private_config.get("Memory", None) is not None:
             init_memory = True
             self.config["Memory"] = private_config["Memory"]
@@ -1081,6 +1151,12 @@ class ConnectionHandler:
             self.config["TTS"][select_tts_module]["correct_words"] = private_config[
                 "correct_words"
             ]
+
+        # 启用 Realtime 时跳过级联 VAD/ASR/TTS 的实例化（保留 Memory/Intent/LLM 给记忆与插件使用）
+        if is_realtime_enabled(self.config):
+            init_vad = False
+            init_asr = False
+            init_tts = False
 
         # 用连接自己的池；默认池留给 to_thread 的推理
         if self.executor is None:  # close() 已释放
@@ -1899,6 +1975,13 @@ class ConnectionHandler:
             except Exception as ws_error:
                 self.logger.bind(tag=TAG).error(f"关闭WebSocket连接时出错: {ws_error}")
 
+            if self.realtime:
+                try:
+                    await self.realtime.close()
+                except Exception as e:
+                    self.logger.bind(tag=TAG).error(f"关闭 Realtime 时出错: {e}")
+                self.realtime = None
+                self.realtime_mode = False
             if self.tts:
                 try:
                     await self.tts.close()

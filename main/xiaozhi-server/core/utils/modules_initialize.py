@@ -1,6 +1,6 @@
 from typing import Dict, Any
 from config.logger import setup_logging
-from core.utils import tts, llm, intent, memory, vad, asr
+from core.utils import tts, llm, intent, memory, vad, asr, realtime
 
 TAG = __name__
 logger = setup_logging()
@@ -135,6 +135,36 @@ def initialize_asr(config):
     else:
         logger.bind(tag=TAG).info("ASR模块初始化完成")
     return new_asr
+
+
+def is_realtime_enabled(config: Dict[str, Any]) -> bool:
+    """检查当前配置是否启用了端到端实时语音模型"""
+    selected = (config.get("selected_module") or {}).get("Realtime")
+    if not selected:
+        return False
+    realtime_cfg = (config.get("Realtime") or {}).get(selected)
+    if not isinstance(realtime_cfg, dict):
+        return False
+    rtype = str(realtime_cfg.get("type") or selected).strip().lower()
+    return rtype not in ("", "none", "realtime_none")
+
+
+def initialize_realtime(config: Dict[str, Any]):
+    """初始化端到端实时语音模型（未启用或 type=none 时返回 None）"""
+    if not is_realtime_enabled(config):
+        return None
+    select_realtime = config["selected_module"]["Realtime"]
+    realtime_cfg = config["Realtime"][select_realtime].copy()
+    realtime_type = (
+        select_realtime
+        if "type" not in realtime_cfg
+        else realtime_cfg["type"]
+    )
+    provider = realtime.create_instance(realtime_type, realtime_cfg)
+    if provider is not None and provider.is_enabled():
+        logger.bind(tag=TAG).info(f"初始化组件: realtime成功 {select_realtime}")
+        return provider
+    return None
 
 
 def initialize_voiceprint(asr_instance, config):

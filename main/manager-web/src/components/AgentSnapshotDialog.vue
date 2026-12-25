@@ -556,15 +556,17 @@ const MODEL_FIELD_TYPES = {
   llmModelId: "LLM",
   slmModelId: "SLM",
   vllmModelId: "VLLM",
+  realtimeModelId: "Realtime",
   ttsModelId: "TTS",
   memModelId: "Memory",
   intentModelId: "Intent"
 };
 
-const MODEL_TYPES = ["ASR", "VAD", "LLM", "SLM", "VLLM", "TTS", "Memory", "Intent"];
+const MODEL_TYPES = ["ASR", "VAD", "LLM", "SLM", "VLLM", "Realtime", "TTS", "Memory", "Intent"];
 
 const FALLBACK_MODEL_NAME_KEYS = {
   Memory_nomem: "agentSnapshot.model.Memory_nomem",
+  Realtime_none: "agentSnapshot.model.Realtime_none",
   Memory_mem_local_short: "agentSnapshot.model.Memory_mem_local_short",
   Memory_mem0ai: "agentSnapshot.model.Memory_mem0ai",
   Memory_mem_report_only: "agentSnapshot.model.Memory_mem_report_only",

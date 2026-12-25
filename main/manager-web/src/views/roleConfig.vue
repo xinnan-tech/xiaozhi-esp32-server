@@ -190,6 +190,14 @@
                     </el-form-item>
                   </div>
                   <div class="form-column">
+                    <el-alert
+                      v-if="isRealtimeActive"
+                      :title="$t('roleConfig.realtimeModeHint')"
+                      type="info"
+                      :closable="false"
+                      show-icon
+                      style="margin-bottom: 12px;"
+                    />
                     <div class="model-row">
                       <el-form-item 
                         v-if="featureStatus.vad" 
@@ -204,6 +212,7 @@
                           <el-select
                             v-model="form.model.vadModelId"
                             filterable
+                            :disabled="isRealtimeActive"
                             :placeholder="$t('roleConfig.pleaseSelect')"
                             class="form-select"
                             @change="handleModelChange('VAD', $event)"
@@ -230,6 +239,7 @@
                           <el-select
                             v-model="form.model.asrModelId"
                             filterable
+                            :disabled="isRealtimeActive"
                             :placeholder="$t('roleConfig.pleaseSelect')"
                             class="form-select"
                             @change="handleModelChange('ASR', $event)"
@@ -305,7 +315,7 @@
                         <el-select
                           v-model="form.model[model.key]"
                           filterable
-                          :disabled="model.type === 'TTS' && voiceOptionsLoading"
+                          :disabled="model.type === 'TTS' && (voiceOptionsLoading || isRealtimeActive)"
                           :placeholder="$t('roleConfig.pleaseSelect')"
                           class="form-select"
                           @change="handleModelChange(model.type, $event)"
@@ -539,6 +549,7 @@ export default {
           llmModelId: "",
           slmModelId: "",
           vllmModelId: "",
+          realtimeModelId: "Realtime_none",
           memModelId: "",
           intentModelId: "",
         },
@@ -548,6 +559,7 @@ export default {
         { label: this.$t("roleConfig.asr"), key: "asrModelId", type: "ASR" },
         { label: this.$t("roleConfig.llm"), key: "llmModelId", type: "LLM" },
         { label: this.$t("roleConfig.slm"), key: "slmModelId", type: "SLM" },
+        { label: this.$t("roleConfig.realtime"), key: "realtimeModelId", type: "Realtime" },
         { label: this.$t("roleConfig.vllm"), key: "vllmModelId", type: "VLLM" },
         { label: this.$t("roleConfig.intent"), key: "intentModelId", type: "Intent" },
         { label: this.$t("roleConfig.memory"), key: "memModelId", type: "Memory" },
@@ -608,6 +620,10 @@ export default {
     };
   },
   computed: {
+    isRealtimeActive() {
+      const id = this.form?.model?.realtimeModelId;
+      return Boolean(id && id !== "Realtime_none");
+    },
     configInteractionBlocked() {
       return this.agentReloading
         || this.voiceOptionsLoading
@@ -651,6 +667,7 @@ export default {
         llmModelId: this.form.model.llmModelId,
         slmModelId: this.form.model.slmModelId,
         vllmModelId: this.form.model.vllmModelId,
+        realtimeModelId: this.form.model.realtimeModelId || "Realtime_none",
         ttsModelId: this.form.model.ttsModelId,
         chatHistoryConf: this.form.chatHistoryConf,
         memModelId: this.form.model.memModelId,
@@ -857,6 +874,7 @@ export default {
               llmModelId: "",
               slmModelId: "",
               vllmModelId: "",
+              realtimeModelId: "Realtime_none",
               memModelId: "",
               intentModelId: "",
             },
@@ -917,6 +935,7 @@ export default {
           llmModelId: templateData.llmModelId || this.form.model.llmModelId,
           slmModelId: templateData.llmModelId || this.form.model.slmModelId,
           vllmModelId: templateData.vllmModelId || this.form.model.vllmModelId,
+          realtimeModelId: templateData.realtimeModelId || this.form.model.realtimeModelId || "Realtime_none",
           memModelId: templateData.memModelId || this.form.model.memModelId,
           intentModelId: templateData.intentModelId || this.form.model.intentModelId,
         },
@@ -1035,6 +1054,7 @@ export default {
                 llmModelId: agentData.llmModelId,
                 slmModelId: agentData.slmModelId,
                 vllmModelId: agentData.vllmModelId,
+                realtimeModelId: agentData.realtimeModelId || "Realtime_none",
                 memModelId: agentData.memModelId,
                 intentModelId: agentData.intentModelId,
               },

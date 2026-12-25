@@ -47,6 +47,9 @@ public class AgentEntity {
     @Schema(description = "VLLM模型标识")
     private String vllmModelId;
 
+    @Schema(description = "实时语音模型标识")
+    private String realtimeModelId;
+
     @Schema(description = "语音合成模型标识")
     private String ttsModelId;
 

@@ -111,6 +111,7 @@ export default {
         { value: "TTS", labelKey: 'providerManagement.modelType.TTS' },
         { value: "LLM", labelKey: 'providerManagement.modelType.LLM' },
         { value: "VLLM", labelKey: 'providerManagement.modelType.VLLM' },
+        { value: "Realtime", labelKey: 'providerManagement.modelType.Realtime' },
         { value: "Intent", labelKey: 'providerManagement.modelType.Intent' },
         { value: "Memory", labelKey: 'providerManagement.modelType.Memory' },
         { value: "VAD", labelKey: 'providerManagement.modelType.VAD' },

@@ -119,6 +119,7 @@ const DEFAULT_MODEL_CONFIG = {
   asrModelId: "ASR_FunASR",
   llmModelId: "LLM_ChatGLMLLM",
   vllmModelId: "VLLM_ChatGLMVLLM",
+  realtimeModelId: "Realtime_none",
   memModelId: "Memory_nomem",
   intentModelId: "Intent_function_call"
 };
@@ -260,6 +261,7 @@ export default {
               asrModelId: template.asrModelId || DEFAULT_MODEL_CONFIG.asrModelId,
               llmModelId: template.llmModelId || DEFAULT_MODEL_CONFIG.llmModelId,
               vllmModelId: template.vllmModelId || DEFAULT_MODEL_CONFIG.vllmModelId,
+          realtimeModelId: template.realtimeModelId || DEFAULT_MODEL_CONFIG.realtimeModelId,
               memModelId: template.memModelId || DEFAULT_MODEL_CONFIG.memModelId,
               intentModelId: template.intentModelId || DEFAULT_MODEL_CONFIG.intentModelId
             }

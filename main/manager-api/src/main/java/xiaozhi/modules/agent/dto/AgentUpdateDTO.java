@@ -42,6 +42,9 @@ public class AgentUpdateDTO implements Serializable {
     @Schema(description = "VLLM模型标识", example = "vllm_model_02", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String vllmModelId;
 
+    @Schema(description = "实时语音模型标识", example = "Realtime_GeminiLive", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    private String realtimeModelId;
+
     @Schema(description = "语音合成模型标识", example = "tts_model_02", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String ttsModelId;
 
