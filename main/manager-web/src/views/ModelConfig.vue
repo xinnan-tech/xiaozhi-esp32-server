@@ -153,11 +153,75 @@
                 </template>
               </el-table-column>
               <el-table-column
-                :label="$t('modelConfig.action')"
+                v-if="activeTab === 'llm'"
+                :label="$t('modelConfig.testResult')"
                 align="center"
-                width="210px"
+                width="170px"
               >
                 <template slot-scope="scope">
+                  <el-tooltip
+                    v-if="scope.row._testResult"
+                    :content="scope.row._testResult.detail"
+                    placement="top"
+                    effect="light"
+                  >
+                    <div class="test-result">
+                      <span
+                        :class="
+                          scope.row._testResult.success
+                            ? 'test-success'
+                            : 'test-error'
+                        "
+                      >
+                        <i
+                          :class="
+                            scope.row._testResult.success
+                              ? 'el-icon-success'
+                              : 'el-icon-error'
+                          "
+                        ></i>
+                        {{
+                          scope.row._testResult.success
+                            ? `${scope.row._testResult.latencyMs || 0}ms`
+                            : $t("modelConfig.testFailed")
+                        }}
+                      </span>
+                      <span
+                        v-if="scope.row._testResult.firstTokenMs != null"
+                        class="test-subtext"
+                      >
+                        TTFT {{ scope.row._testResult.firstTokenMs }}ms
+                      </span>
+                      <span
+                        v-else-if="
+                          !scope.row._testResult.success &&
+                          scope.row._testResult.status
+                        "
+                        class="test-subtext"
+                      >
+                        HTTP {{ scope.row._testResult.status }}
+                      </span>
+                    </div>
+                  </el-tooltip>
+                  <span v-else>-</span>
+                </template>
+              </el-table-column>
+              <el-table-column
+                :label="$t('modelConfig.action')"
+                align="center"
+                width="260px"
+              >
+                <template slot-scope="scope">
+                  <el-button
+                    v-if="activeTab === 'llm'"
+                    type="text"
+                    size="mini"
+                    :loading="!!scope.row._testing"
+                    class="edit-btn"
+                    @click="handleTestModel(scope.row)"
+                  >
+                    {{ $t("modelConfig.test") }}
+                  </el-button>
                   <el-button
                     type="text"
                     size="mini"
@@ -502,6 +566,90 @@ export default {
       });
     },
 
+    // 测试模型配置连通性
+    handleTestModel(row) {
+      if (row._testing) return;
+      this.$set(row, "_testing", true);
+      this.$set(row, "_testResult", null);
+      const rowLabel = row.modelName ? `${row.modelName} / ${row.id}` : row.id;
+      const finish = (testResult) => {
+        this.$set(row, "_testing", false);
+        this.$set(row, "_testResult", testResult);
+        const toast = {
+          message: `[${rowLabel}] ${testResult.detail}`,
+          showClose: true,
+          duration: testResult.success ? 6000 : 8000,
+        };
+        if (testResult.success) {
+          this.$message.success(toast);
+        } else {
+          this.$message.error(toast);
+        }
+      };
+      Api.model.testModel(
+        row.id,
+        ({ data }) => {
+          const result = data && data.data;
+          if (!result) {
+            finish({
+              success: false,
+              latencyMs: 0,
+              firstTokenMs: null,
+              status: null,
+              detail: `${this.$t("modelConfig.testFailed")}: ${
+                (data && data.msg) || ""
+              }`,
+            });
+            return;
+          }
+          if (result.success) {
+            const parts = [this.$t("modelConfig.testSuccess")];
+            if (result.firstTokenMs != null) {
+              parts.push(
+                `${this.$t("modelConfig.testFirstToken")}: ${result.firstTokenMs}ms`
+              );
+            }
+            parts.push(
+              `${this.$t("modelConfig.testTotalLatency")}: ${result.latencyMs || 0}ms`
+            );
+            if (result.reply) {
+              parts.push(
+                `${this.$t("modelConfig.testReply")}: ${String(result.reply).slice(0, 80)}`
+              );
+            }
+            finish({
+              success: true,
+              latencyMs: result.latencyMs || 0,
+              firstTokenMs:
+                result.firstTokenMs != null ? result.firstTokenMs : null,
+              status: result.status,
+              detail: parts.join(" | "),
+            });
+          } else {
+            finish({
+              success: false,
+              latencyMs: result.latencyMs || 0,
+              firstTokenMs: null,
+              status: result.status,
+              detail: `${this.$t("modelConfig.testFailed")}: ${
+                result.message || (data && data.msg) || ""
+              }`,
+            });
+          }
+        },
+        (err) => {
+          finish({
+            success: false,
+            latencyMs: 0,
+            firstTokenMs: null,
+            status: null,
+            detail: `${this.$t("modelConfig.testFailed")}: ${
+              (err && (err.msg || err.message)) || ""
+            }`,
+          });
+        }
+      );
+    },
     // 获取模型配置列表
     loadData() {
       this.loading = true; // 开始加载
@@ -982,5 +1130,25 @@ export default {
   color: #6b8cff !important;
   font-size: 14px;
   margin-top: 8px;
+}
+
+.test-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 18px;
+}
+
+.test-result .test-success {
+  color: #67c23a;
+}
+
+.test-result .test-error {
+  color: #f56c6c;
+}
+
+.test-result .test-subtext {
+  color: #909399;
+  font-size: 12px;
 }
 </style>

@@ -26,9 +26,11 @@ import xiaozhi.modules.model.dto.ModelBasicInfoDTO;
 import xiaozhi.modules.model.dto.ModelConfigBodyDTO;
 import xiaozhi.modules.model.dto.ModelConfigDTO;
 import xiaozhi.modules.model.dto.ModelProviderDTO;
+import xiaozhi.modules.model.dto.ModelTestResultDTO;
 import xiaozhi.modules.model.dto.VoiceDTO;
 import xiaozhi.modules.model.entity.ModelConfigEntity;
 import xiaozhi.modules.model.service.ModelConfigService;
+import xiaozhi.modules.model.service.ModelTestService;
 import xiaozhi.modules.model.service.ModelProviderService;
 import xiaozhi.modules.timbre.service.TimbreService;
 
@@ -41,6 +43,7 @@ public class ModelController {
     private final ModelProviderService modelProviderService;
     private final TimbreService timbreService;
     private final ModelConfigService modelConfigService;
+    private final ModelTestService modelTestService;
     private final ConfigService configService;
     private final AgentTemplateService agentTemplateService;
 
@@ -170,5 +173,12 @@ public class ModelController {
             @RequestParam(required = false) String voiceName) {
         List<VoiceDTO> voiceList = timbreService.getVoiceNames(modelId, voiceName);
         return new Result<List<VoiceDTO>>().ok(voiceList);
+    }
+
+    @PostMapping("/{id}/test")
+    @Operation(summary = "测试模型配置连通性")
+    @RequiresPermissions("sys:role:superAdmin")
+    public Result<ModelTestResultDTO> testModel(@PathVariable String id) {
+        return new Result<ModelTestResultDTO>().ok(modelTestService.testModel(id));
     }
 }
