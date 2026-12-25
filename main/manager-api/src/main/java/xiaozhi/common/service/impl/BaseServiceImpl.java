@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
+import java.util.regex.Pattern;
 
 import org.apache.ibatis.binding.MapperMethod;
 import org.apache.ibatis.logging.Log;
@@ -19,6 +20,9 @@ import com.baomidou.mybatisplus.core.enums.SqlMethod;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.metadata.OrderItem;
+import com.baomidou.mybatisplus.core.metadata.TableFieldInfo;
+import com.baomidou.mybatisplus.core.metadata.TableInfo;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.CollectionUtils;
 import com.baomidou.mybatisplus.core.toolkit.Constants;
 import com.baomidou.mybatisplus.core.toolkit.ReflectionKit;
@@ -37,6 +41,8 @@ import xiaozhi.common.utils.ConvertUtils;
  * Website: https://www.renren.io
  */
 public abstract class BaseServiceImpl<M extends BaseMapper<T>, T> implements BaseService<T> {
+    private static final Pattern ORDER_COLUMN_PATTERN = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+
     @Autowired
     protected M baseDao;
     protected Log log = LogFactory.getLog(getClass());
@@ -77,12 +83,19 @@ public abstract class BaseServiceImpl<M extends BaseMapper<T>, T> implements Bas
         String order = (String) params.get(Constant.ORDER);
 
         List<String> orderFields = new ArrayList<>();
+        boolean orderFieldRequested = false;
 
         // 处理排序字段
-        if (orderField instanceof String) {
-            orderFields.add((String) orderField);
+        if (orderField instanceof String fieldName) {
+            orderFieldRequested = true;
+            addOrderField(orderFields, fieldName);
         } else if (orderField instanceof List<?> fields) {
-            fields.forEach(field -> orderFields.add(String.class.cast(field)));
+            for (Object field : fields) {
+                if (field instanceof String fieldName) {
+                    orderFieldRequested = true;
+                    addOrderField(orderFields, fieldName);
+                }
+            }
         }
 
         // 有排序字段则排序
@@ -96,14 +109,98 @@ public abstract class BaseServiceImpl<M extends BaseMapper<T>, T> implements Bas
 
         // 没有排序字段，使用默认排序
         if (StringUtils.isNotBlank(defaultOrderField)) {
-            if (isAsc) {
-                page.addOrder(OrderItem.asc(defaultOrderField));
+            String defaultColumn = resolveOrderColumn(defaultOrderField);
+            if (defaultColumn == null) {
+                log.warn("忽略不支持的默认排序字段: " + sanitizeOrderField(defaultOrderField));
+                orderFieldRequested = true;
+            } else if (isAsc) {
+                return page.addOrder(OrderItem.asc(defaultColumn));
             } else {
-                page.addOrder(OrderItem.desc(defaultOrderField));
+                return page.addOrder(OrderItem.desc(defaultColumn));
+            }
+        }
+
+        // 排序字段未能解析时回落到主键排序，避免产出无序分页
+        if (orderFieldRequested) {
+            String keyColumn = resolveKeyColumn();
+            if (keyColumn != null) {
+                boolean asc = StringUtils.isNotBlank(order) ? Constant.ASC.equalsIgnoreCase(order) : isAsc;
+                if (asc) {
+                    return page.addOrder(OrderItem.asc(keyColumn));
+                }
+                return page.addOrder(OrderItem.desc(keyColumn));
             }
         }
 
         return page;
+    }
+
+    private void addOrderField(List<String> orderFields, String field) {
+        String column = resolveOrderColumn(field);
+        if (column != null) {
+            orderFields.add(column);
+        } else {
+            log.warn("忽略不支持的排序字段: " + sanitizeOrderField(field));
+        }
+    }
+
+    /**
+     * 解析排序字段对应的实体列名，同时支持数据库列名与实体属性名，仅支持已映射的列
+     */
+    private String resolveOrderColumn(String field) {
+        if (field == null || !ORDER_COLUMN_PATTERN.matcher(field).matches()) {
+            return null;
+        }
+        try {
+            TableInfo tableInfo = TableInfoHelper.getTableInfo(currentModelClass());
+            if (tableInfo == null) {
+                return null;
+            }
+            if (field.equalsIgnoreCase(tableInfo.getKeyColumn()) || field.equalsIgnoreCase(tableInfo.getKeyProperty())) {
+                return normalizeOrderColumn(tableInfo.getKeyColumn());
+            }
+            for (TableFieldInfo fieldInfo : tableInfo.getFieldList()) {
+                if (field.equalsIgnoreCase(fieldInfo.getColumn())) {
+                    return normalizeOrderColumn(fieldInfo.getColumn());
+                }
+            }
+            for (TableFieldInfo fieldInfo : tableInfo.getFieldList()) {
+                if (field.equalsIgnoreCase(fieldInfo.getProperty())) {
+                    return normalizeOrderColumn(fieldInfo.getColumn());
+                }
+            }
+        } catch (Exception e) {
+            log.warn("解析排序字段失败: " + sanitizeOrderField(field));
+        }
+        return null;
+    }
+
+    private String resolveKeyColumn() {
+        try {
+            TableInfo tableInfo = TableInfoHelper.getTableInfo(currentModelClass());
+            if (tableInfo == null) {
+                return null;
+            }
+            return normalizeOrderColumn(tableInfo.getKeyColumn());
+        } catch (Exception e) {
+            log.warn("解析主键排序字段失败");
+            return null;
+        }
+    }
+
+    private String normalizeOrderColumn(String column) {
+        if (column == null || !ORDER_COLUMN_PATTERN.matcher(column).matches()) {
+            return null;
+        }
+        return column;
+    }
+
+    private String sanitizeOrderField(String field) {
+        if (field == null) {
+            return "null";
+        }
+        String cleaned = field.replaceAll("\\p{Cntrl}", "?");
+        return cleaned.length() > 64 ? cleaned.substring(0, 64) + "..." : cleaned;
     }
 
     protected <D> PageData<D> getPageData(List<?> list, long total, Class<D> target) {
