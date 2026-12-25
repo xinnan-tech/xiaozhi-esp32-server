@@ -335,6 +335,7 @@ public class AgentSnapshotServiceImpl extends BaseServiceImpl<AgentSnapshotDao, 
         data.setLlmModelId(agent.getLlmModelId());
         data.setSlmModelId(agent.getSlmModelId());
         data.setVllmModelId(agent.getVllmModelId());
+        data.setRealtimeModelId(agent.getRealtimeModelId());
         data.setTtsModelId(agent.getTtsModelId());
         data.setTtsVoiceId(agent.getTtsVoiceId());
         data.setTtsLanguage(agent.getTtsLanguage());

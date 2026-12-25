@@ -26,6 +26,12 @@ public enum AgentSnapshotField {
             (agent, data) -> agent.setSlmModelId(data.getSlmModelId())),
     VLLM_MODEL_ID("vllmModelId", AgentSnapshotDataDTO::getVllmModelId, AgentUpdateDTO::getVllmModelId,
             (agent, data) -> agent.setVllmModelId(data.getVllmModelId())),
+    REALTIME_MODEL_ID("realtimeModelId", AgentSnapshotDataDTO::getRealtimeModelId, AgentUpdateDTO::getRealtimeModelId,
+            (agent, data) -> {
+                if (data.getRealtimeModelId() != null) {
+                    agent.setRealtimeModelId(data.getRealtimeModelId());
+                }
+            }),
     TTS_MODEL_ID("ttsModelId", AgentSnapshotDataDTO::getTtsModelId, AgentUpdateDTO::getTtsModelId,
             (agent, data) -> agent.setTtsModelId(data.getTtsModelId())),
     TTS_VOICE_ID("ttsVoiceId", AgentSnapshotDataDTO::getTtsVoiceId, AgentUpdateDTO::getTtsVoiceId,

@@ -32,6 +32,21 @@ class ListenTextMessageHandler(TextMessageHandler):
             conn.logger.bind(tag=TAG).debug(
                 f"客户端拾音模式：{conn.client_listen_mode}"
             )
+        # 端到端实时语音模式（Realtime）直接交由 RealtimeProvider 处理
+        if getattr(conn, "realtime_mode", False) and getattr(conn, "realtime", None) is not None:
+            lstate = msg_json.get("state")
+            if lstate == "start":
+                await conn.realtime.on_listen_start(conn.client_listen_mode)
+            elif lstate == "stop":
+                await conn.realtime.on_listen_stop()
+            elif lstate == "detect":
+                original_text = msg_json.get("text") or "你好小智"
+                enable_greeting = conn.config.get("enable_greeting", True)
+                if enable_greeting:
+                    await conn.realtime.on_wake_word_detect(original_text)
+                else:
+                    await send_tts_message(conn, "stop", None)
+            return
         if msg_json["state"] == "start":
             # 设备从播放模式切回录音模式,清除所有音频状态和缓冲区
             conn.discard_queued_audio()
