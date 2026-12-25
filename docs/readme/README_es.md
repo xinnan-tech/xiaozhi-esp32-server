@@ -216,130 +216,83 @@ Este proyecto incluye las siguientes herramientas para comprobar el sistema y el
 > 💡 Nota: al medir la velocidad de los modelos, solo se prueban los modelos que tienen una clave configurada.
 
 ---
-## Lista de funciones ✨
-### Implementado ✅
-![Diagrama de arquitectura de la instalación de todos los módulos](../images/deploy2.png)
-| Módulo | Descripción |
-|:---:|:---|
-| Arquitectura principal | Basada en la [pasarela MQTT+UDP](https://github.com/xinnan-tech/xiaozhi-esp32-server/blob/main/docs/mqtt-gateway-integration.md) y en servidores WebSocket y HTTP; ofrece un sistema completo de gestión de consola y de autenticación |
-| Interacción por voz | Admite ASR en streaming (reconocimiento de voz), TTS en streaming (síntesis de voz) y VAD (detección de actividad de voz), además de reconocimiento multilingüe y procesamiento de voz |
-| Huella de voz | Admite el registro, la gestión y el reconocimiento de la huella de voz de varios usuarios; se procesa en paralelo con el ASR, identifica en tiempo real quién habla y se lo pasa al LLM para una respuesta personalizada |
-| Diálogo inteligente | Admite varios LLM (modelos de lenguaje) para mantener un diálogo inteligente |
-| Percepción visual | Admite varios VLLM (modelos de visión) para una interacción multimodal |
-| Reconocimiento de intención | Admite el reconocimiento de intención con un modelo de lenguaje (LLM) externo y conectable, y la llamada autónoma a funciones del modelo, y ofrece un mecanismo de procesamiento de intenciones mediante plugins |
-| Sistema de memoria | Admite memoria local a corto plazo, memoria por la interfaz mem0ai y memoria inteligente PowerMem, con resumen de la memoria |
-| Base de conocimiento | Admite la base de conocimiento RAGFlow, para que el modelo decida si debe consultarla antes de responder |
-| Llamada a herramientas | Admite el protocolo IOT del cliente, el protocolo MCP del cliente, el protocolo MCP del servidor, el protocolo de punto de acceso MCP y funciones de herramientas personalizadas |
-| Envío de instrucciones | Apoyado en el protocolo MQTT, permite enviar instrucciones MCP desde la consola inteligente a los dispositivos ESP32 |
-| Backend de administración | Ofrece una interfaz web de administración, con gestión de usuarios, configuración del sistema y gestión de dispositivos. La interfaz se muestra en chino simplificado, chino tradicional, inglés, alemán, vietnamita y portugués de Brasil |
-| Herramientas de prueba | Incluye herramientas de prueba de rendimiento y de interacción de audio |
-| Soporte de despliegue | Admite el despliegue con Docker y el despliegue local, y ofrece una gestión completa de los archivos de configuración |
-| Sistema de plugins | Admite extensiones de plugins funcionales y el desarrollo de plugins propios; los nuevos archivos de plugin se cargan automáticamente en la siguiente conexión del dispositivo, y los cambios en el código de un plugin ya cargado requieren reiniciar el servicio |
-
-### En desarrollo 🚧
-
-Para ver el avance concreto del plan de desarrollo, [pulse aquí](https://github.com/users/xinnan-tech/projects/3). Las preguntas frecuentes y los tutoriales relacionados están en [este enlace](../FAQ.md)
-
-Si desarrolla software, aquí tiene una [carta abierta a quienes desarrollan](../contributor_open_letter.md). La invitación está hecha.
+## Diagrama de flujo de datos 🔀
+![Diagrama de flujo de datos](../images/deploy2.png)
 
 ---
 
 ## Ecosistema del producto 👬
-Xiaozhi es un ecosistema. Al usar este producto, también puede ver otros [proyectos destacados](https://github.com/78/xiaozhi-esp32/blob/main/README_zh.md#%E7%9B%B8%E5%85%B3%E5%BC%80%E6%BA%90%E9%A1%B9%E7%9B%AE) de este ecosistema
+Xiaozhi es un ecosistema. Al usar este producto, también puede ver otros [proyectos destacados](https://github.com/78/xiaozhi-esp32/blob/main/README_zh.md#%E7%9B%B8%E5%85%B3%E5%BC%80%E6%BA%90%E9%A1%B9%E7%9B%AE) de este ecosistema, a continuación se muestran algunos componentes o proyectos habituales de este proyecto, que puede combinar según le convenga.
+
+<table>
+  <thead>
+    <tr>
+      <th align="center">Categoría</th>
+      <th>Proyecto</th>
+      <th>Uso</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center" rowspan="4">Entrada de terminal</td>
+      <td><a href="https://github.com/78/xiaozhi-esp32">78/xiaozhi-esp32</a></td>
+      <td>Firmware del dispositivo ESP32 de Xiaozhi; este proyecto le ofrece el servicio de backend</td>
+    </tr>
+    <tr>
+      <td><a href="https://github.com/huangjunsen0406/py-xiaozhi">huangjunsen0406/py-xiaozhi</a></td>
+      <td>Cliente multimodal multiplataforma basado en Python, compatible con Windows, macOS, Linux y dispositivos embebidos ARM</td>
+    </tr>
+    <tr>
+      <td><a href="https://github.com/xinnan-tech/xiaozhi-mobile">xiaozhi-mobile</a></td>
+      <td>Cliente de diálogo por voz para móvil, compatible con Android, iOS y HarmonyOS; requiere desplegar este proyecto</td>
+    </tr>
+    <tr>
+      <td><a href="https://github.com/xinnan-tech/xiaozhi-digital-human">xiaozhi-digital-human</a></td>
+      <td>Cliente de humano digital; basta instalarlo en una caja Linux para que despierte y converse automáticamente</td>
+    </tr>
+    <tr>
+      <td align="center">Pasarela de acceso</td>
+      <td><a href="https://github.com/xinnan-tech/xiaozhi-mqtt-gateway">xiaozhi-mqtt-gateway</a></td>
+      <td>Pasarela de acceso MQTT+UDP, con equilibrio de carga dinámico de los programas WebSocket del backend</td>
+    </tr>
+    <tr>
+      <td align="center" rowspan="4">Ampliación de capacidades</td>
+      <td><a href="https://github.com/xinnan-tech/mcp-endpoint-server">mcp-endpoint-server</a></td>
+      <td>Servidor de punto de acceso MCP, para registrar servicios MCP personalizados y ampliar la llamada a herramientas de este proyecto</td>
+    </tr>
+    <tr>
+      <td><a href="https://github.com/xinnan-tech/voiceprint-api">voiceprint-api</a></td>
+      <td>Servicio de reconocimiento de huella de voz basado en 3D-Speaker, para identificar quién habla ante el dispositivo</td>
+    </tr>
+    <tr>
+      <td><a href="https://github.com/xinnan-tech/xiaozhi-AutoGLM-mcp">xiaozhi-AutoGLM-mcp</a></td>
+      <td>Servicio MCP basado en Open-AutoGLM, que permite a Xiaozhi controlar por voz un teléfono Android</td>
+    </tr>
+    <tr>
+      <td><a href="https://github.com/xinnan-tech/xiaozhi-action-web">xiaozhi-action-web</a></td>
+      <td>Interacción web para escenarios de sala de exposiciones, que convierte las instrucciones de voz en operaciones de la página de frontend</td>
+    </tr>
+  </tbody>
+</table>
 
 ---
 
-## Plataformas y componentes compatibles 📋
-### LLM, modelos de lenguaje
+## Lista de componentes 📋
 
-| Forma de uso | Plataformas compatibles | Plataformas gratuitas |
-|:---:|:---:|:---:|
-| Llamadas por la interfaz OpenAI | Alibaba Bailian, Volcano Engine, DeepSeek, Zhipu, Gemini, iFLYTEK, LM Studio | Zhipu, Gemini |
-| Llamadas por la interfaz Ollama | Ollama | - |
-| Llamadas por la interfaz Dify | Dify | - |
-| Llamadas por la interfaz FastGPT | FastGPT | - |
-| Llamadas por la interfaz Coze | Coze | - |
-| Llamadas por la interfaz Xinference | Xinference | - |
-| Llamadas por la interfaz HomeAssistant | HomeAssistant | - |
+| Componente / Función | Descripción | Plataformas compatibles | Plataformas gratuitas |
+|:---|:---|:---|:---|
+| LLM, modelos de lenguaje | Diálogo inteligente | Interfaz OpenAI: Alibaba Bailian, Volcano Engine, DeepSeek, Zhipu, iFLYTEK, LM Studio<br>Otras interfaces: aplicación de Alibaba Bailian, Gemini, Ollama, Dify, FastGPT, Coze, Xinference, HomeAssistant | Zhipu, Gemini, iFLYTEK |
+| VLLM, modelos de visión | Interacción multimodal | Interfaz OpenAI: Alibaba Bailian, Zhipu ChatGLMVLLM, iFLYTEK | Zhipu ChatGLMVLLM |
+| TTS, síntesis de voz | Síntesis de voz en streaming | Llamadas por interfaz: EdgeTTS, iFLYTEK, Volcano Engine, Tencent Cloud, Alibaba Cloud y Bailian, CosyVoiceSiliconflow, TTS302AI, CozeCnTTS, CustomTTS, OpenAITTS, MinimaxTTS<br>Servicio local: FishSpeech, GPT_SOVITS_V2, GPT_SOVITS_V3, IndexStreamTTS, PaddleSpeechTTS | EdgeTTS, CosyVoiceSiliconflow (parcial), IndexStreamTTS, PaddleSpeechTTS, FishSpeech, GPT_SOVITS_V2, GPT_SOVITS_V3 |
+| VAD, detección de actividad de voz | Detecta el inicio y el fin de la voz humana, y distingue entre habla y silencio | SileroVAD | SileroVAD |
+| ASR, reconocimiento de voz | Reconocimiento de voz en streaming, con reconocimiento multilingüe y procesamiento de voz | Uso local: FunASR, SherpaASR, SherpaParaformerASR, VoskASR<br>Llamadas por interfaz: FunASRServer, Volcano Engine, iFLYTEK, Tencent Cloud, Alibaba Cloud y Bailian, Baidu Cloud, OpenAI ASR, GroqASR, Qwen3ASRFlash | FunASR, SherpaASR, SherpaParaformerASR, VoskASR, FunASRServer |
+| Voiceprint, huella de voz | Registro, gestión y reconocimiento de la huella de voz de varios usuarios; se procesa en paralelo con el ASR, identifica en tiempo real quién habla y se lo pasa al LLM para una respuesta personalizada | voiceprint-api (basado en 3D-Speaker) | voiceprint-api |
+| Memory, almacenamiento de memoria | Con función de resumen de la memoria | mem0ai (llamadas por interfaz, cuota de 1000 veces al mes), [powermem](../powermem-integration.md) (resumen local, OceanBase de código abierto, admite búsqueda inteligente), mem_local_short (resumen local), nomem (modo sin memoria), mem_report_only (solo informa el historial de chat, sin resumen de memoria, solo en el modo de consola inteligente) | mem_local_short, nomem, mem_report_only |
+| Intent, reconocimiento de intención | Reconocimiento de intención con un modelo de lenguaje (LLM) externo y conectable, y llamada autónoma a funciones del modelo, con un mecanismo de procesamiento de intenciones mediante plugins | intent_llm (reconoce la intención mediante el modelo de lenguaje (LLM); gran capacidad de generalización), function_call (completa la intención con llamadas a funciones del modelo; rápido y con buen resultado), nointent (no reconoce la intención y devuelve directamente el resultado del diálogo) | Gratis si el LLM elegido es gratis |
+| RAG, generación aumentada por recuperación | Hace que el modelo decida si debe consultar la base de conocimiento antes de responder, para dar respuestas más precisas | ragflow (Cobrado según los tokens consumidos en el troceado y la segmentación) | Gratis si el LLM y el modelo de embeddings elegidos son gratis |
+| Tool Call, llamada a herramientas | Amplía la capacidad de herramientas de los dispositivos y del servidor | Protocolo IOT del cliente, protocolo MCP del cliente, protocolo MCP del servidor, protocolo de punto de acceso MCP y funciones de herramientas personalizadas | Gratis si el LLM elegido es gratis |
 
-En la práctica, se puede integrar cualquier LLM que admita llamadas por la interfaz OpenAI.
-
----
-
-### VLLM, modelos de visión
-
-| Forma de uso | Plataformas compatibles | Plataformas gratuitas |
-|:---:|:---:|:---:|
-| Llamadas por la interfaz OpenAI | Alibaba Bailian, Zhipu ChatGLMVLLM, iFLYTEK | Zhipu ChatGLMVLLM |
-
-En la práctica, se puede integrar cualquier VLLM que admita llamadas por la interfaz OpenAI.
-
----
-
-### TTS, síntesis de voz
-
-| Forma de uso | Plataformas compatibles | Plataformas gratuitas |
-|:---:|:---:|:---:|
-| Llamadas por interfaz | EdgeTTS, iFLYTEK, Volcano Engine, Tencent Cloud, Alibaba Cloud y Bailian, CosyVoiceSiliconflow, TTS302AI, CozeCnTTS, CustomTTS, OpenAITTS, MinimaxTTS | EdgeTTS, CosyVoiceSiliconflow (parcial) |
-| Servicio local | FishSpeech, GPT_SOVITS_V2, GPT_SOVITS_V3, IndexStreamTTS, PaddleSpeechTTS | IndexStreamTTS, PaddleSpeechTTS, FishSpeech, GPT_SOVITS_V2, GPT_SOVITS_V3 |
-
----
-
-### VAD, detección de actividad de voz
-
-| Tipo | Plataforma | Forma de uso | Precio | Notas |
-|:---:|:---------:|:----:|:----:|:--:|
-| VAD | SileroVAD | Uso local | Gratuito | |
-
----
-
-### ASR, reconocimiento de voz
-
-| Forma de uso | Plataformas compatibles | Plataformas gratuitas |
-|:---:|:---:|:---:|
-| Uso local | FunASR, SherpaASR, SherpaParaformerASR, VoskASR | FunASR, SherpaASR, SherpaParaformerASR, VoskASR |
-| Llamadas por interfaz | FunASRServer, Volcano Engine, iFLYTEK, Tencent Cloud, Alibaba Cloud y Bailian, Baidu Cloud, OpenAI ASR, GroqASR, Qwen3ASRFlash | FunASRServer |
-
----
-
-### Voiceprint, huella de voz
-
-| Forma de uso | Plataformas compatibles | Plataformas gratuitas |
-|:---:|:---:|:---:|
-| Llamadas por interfaz | Servicio de reconocimiento de huella de voz (voiceprint-api) | - |
-
-El reconocimiento de huella de voz requiere desplegar por separado el servicio [voiceprint-api](https://github.com/xinnan-tech/voiceprint-api) (basado en 3D-Speaker), que depende de MySQL; consulte la [guía de integración de la huella de voz](../voiceprint-integration.md)
-
----
-
-### Memory, almacenamiento de memoria
-
-| Tipo | Plataforma | Forma de uso | Precio | Notas |
-|:------:|:---------------:|:----:|:---------:|:--:|
-| Memory | mem0ai | Llamadas por interfaz | Cuota de 1000 veces al mes | |
-| Memory | [powermem](../powermem-integration.md) | Resumen local | Depende del LLM y de la base de datos | OceanBase de código abierto; admite búsqueda inteligente |
-| Memory | mem_local_short | Resumen local | Gratuito | |
-| Memory | nomem | Modo sin memoria | Gratuito | |
-| Memory | mem_report_only | Solo informe | Gratuito | Solo informa el historial de chat, sin resumen de memoria |
-
----
-
-### Intent, reconocimiento de intención
-
-| Tipo | Plataforma | Forma de uso | Precio | Notas |
-|:------:|:-------------:|:----:|:-------:|:---------------------:|
-| Intent | intent_llm | Llamadas por interfaz | Según el precio del LLM | Reconoce la intención mediante el modelo de lenguaje (LLM); gran capacidad de generalización |
-| Intent | function_call | Llamadas por interfaz | Según el precio del LLM | Completa la intención con llamadas a funciones del modelo; rápido y con buen resultado |
-| Intent | nointent | Modo sin intención | Gratuito | No reconoce la intención y devuelve directamente el resultado del diálogo |
-
----
-
-### Rag, generación aumentada por recuperación
-
-| Tipo | Plataforma | Forma de uso | Precio | Notas |
-|:------:|:-------------:|:----:|:-------:|:---------------------:|
-| Rag | ragflow | Llamadas por interfaz | Cobrado según los tokens consumidos en el troceado y la segmentación | Usa la generación aumentada por recuperación de RagFlow para dar respuestas más precisas |
-
+En la práctica, se puede integrar cualquier LLM / VLLM que admita llamadas por la interfaz OpenAI.
 ---
 
 ## Agradecimientos 🙏
@@ -353,6 +306,14 @@ El reconocimiento de huella de voz requiere desplegar por separado el servicio [
 | <img src="../images/logo_huiyuan.png" width="160"> | [Huiyuan Design (汇远设计)](http://ui.kwd988.net/) | Gracias a [Huiyuan Design](http://ui.kwd988.net/) por la solución visual de este proyecto, y por poner al servicio de la experiencia de uso la práctica de diseño acumulada con más de mil empresas |
 | <img src="../images/logo_qinren.png" width="160"> | [Xi'an Qinren Information Technology (西安勤人信息科技)](https://www.029app.com/) | Gracias a [Xi'an Qinren Information Technology](https://www.029app.com/) por profundizar el sistema visual de este proyecto y mantener un estilo coherente y ampliable en distintos escenarios |
 | <img src="../images/logo_contributors.png" width="160"> | [Quienes contribuyen código](https://github.com/xinnan-tech/xiaozhi-esp32-server/graphs/contributors) | Gracias a [todas las personas que contribuyen código](https://github.com/xinnan-tech/xiaozhi-esp32-server/graphs/contributors). Su trabajo hace el proyecto más sólido y más capaz. |
+
+---
+
+## Guía de contribución 🤝
+
+Si desarrolla software, aquí tiene una [carta abierta a quienes desarrollan](../contributor_open_letter.md). La invitación está hecha.
+
+---
 
 
 <a href="https://www.star-history.com/?repos=xinnan-tech%2Fxiaozhi-esp32-server&type=date&legend=top-left">

@@ -1,5 +1,5 @@
-# 部署架构图
-![请参考-最简化架构图](../docs/images/deploy1.png)
+# 数据流向图
+![请参考-数据流向图](../docs/images/deploy1.png)
 # 方式一：Docker只运行Server
 
 本项目发行的docker镜像同时提供`amd64`和`arm64`两种架构，可以直接拉取使用；如需自定义镜像，可按照[这个教程](docker-build.md)在本机编译。

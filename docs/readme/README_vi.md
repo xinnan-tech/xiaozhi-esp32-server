@@ -217,130 +217,83 @@ Dự án này cung cấp các công cụ kiểm tra sau để giúp bạn xác m
 > 💡 Gợi ý: Khi kiểm tra tốc độ mô hình, chỉ kiểm tra các mô hình đã cấu hình khóa.
 
 ---
-## Danh sách tính năng ✨
-### Đã thực hiện ✅
-![Sơ đồ kiến trúc cài đặt đầy đủ các module](../images/deploy2.png)
-| Module chức năng | Mô tả |
-|:---:|:---|
-| Kiến trúc cốt lõi | Dựa trên [cổng MQTT+UDP](https://github.com/xinnan-tech/xiaozhi-esp32-server/blob/main/docs/mqtt-gateway-integration.md), WebSocket, máy chủ HTTP, cung cấp hệ thống quản lý bảng điều khiển và xác thực hoàn chỉnh |
-| Tương tác giọng nói | Hỗ trợ ASR streaming(Nhận dạng giọng nói), TTS streaming(Tổng hợp giọng nói), VAD(Phát hiện hoạt động giọng nói), hỗ trợ nhận dạng đa ngôn ngữ và xử lý giọng nói |
-| Nhận dạng vân giọng | Hỗ trợ đăng ký, quản lý và nhận dạng vân giọng đa người dùng, xử lý song song với ASR, nhận dạng danh tính người nói theo thời gian thực và truyền cho LLM để phản hồi cá nhân hóa |
-| Đối thoại thông minh | Hỗ trợ nhiều LLM(Mô hình ngôn ngữ lớn), thực hiện đối thoại thông minh |
-| Cảm nhận thị giác | Hỗ trợ nhiều VLLM(Mô hình lớn thị giác), thực hiện tương tác đa phương thức |
-| Nhận dạng ý định | Hỗ trợ nhận dạng ý định mô hình lớn gắn ngoài, gọi hàm tự chủ mô hình lớn, cung cấp cơ chế xử lý ý định dạng plugin |
-| Hệ thống bộ nhớ | Hỗ trợ bộ nhớ ngắn hạn cục bộ, bộ nhớ giao diện mem0ai, bộ nhớ thông minh PowerMem, có chức năng tóm tắt bộ nhớ |
-| Kho tri thức | Hỗ trợ kho tri thức RAGFlow, cho phép mô hình lớn đánh giá cần gọi kho tri thức trước khi trả lời |
-| Gọi công cụ | Hỗ trợ giao thức IOT phía client, giao thức MCP phía client, giao thức MCP phía server, giao thức điểm truy cập MCP, hàm công cụ tùy chỉnh |
-| Gửi lệnh | Dựa vào giao thức MQTT, hỗ trợ gửi lệnh MCP từ bảng điều khiển thông minh xuống thiết bị ESP32 |
-| Backend quản lý | Cung cấp giao diện quản lý Web, hỗ trợ quản lý người dùng, cấu hình hệ thống và quản lý thiết bị; giao diện hỗ trợ hiển thị tiếng Trung giản thể, tiếng Trung phồn thể, tiếng Anh, tiếng Đức, tiếng Việt và tiếng Bồ Đào Nha Brazil |
-| Công cụ kiểm tra | Cung cấp công cụ kiểm tra hiệu suất phản hồi mô hình và công cụ kiểm tra tương tác âm thanh |
-| Hỗ trợ triển khai | Hỗ trợ triển khai Docker và triển khai cục bộ, cung cấp quản lý tệp cấu hình hoàn chỉnh |
-| Hệ thống plugin | Hỗ trợ mở rộng plugin chức năng và phát triển plugin tùy chỉnh; file plugin mới được tải ở lần kết nối thiết bị tiếp theo, thay đổi mã của plugin đã tải cần khởi động lại dịch vụ |
-
-### Đang phát triển 🚧
-
-Muốn hiểu tiến độ kế hoạch phát triển cụ thể, [vui lòng nhấp vào đây](https://github.com/users/xinnan-tech/projects/3). Câu hỏi thường gặp và hướng dẫn liên quan, vui lòng tham khảo [liên kết này](../FAQ.md)
-
-Nếu bạn là một nhà phát triển phần mềm, đây có một [Lá thư mở gửi các nhà phát triển](../contributor_open_letter.md), chào mừng tham gia!
+## Sơ đồ luồng dữ liệu 🔀
+![Sơ đồ luồng dữ liệu](../images/deploy2.png)
 
 ---
 
 ## Hệ sinh thái sản phẩm 👬
-Xiaozhi là một hệ sinh thái, khi bạn sử dụng sản phẩm này, bạn cũng có thể xem các [dự án xuất sắc](https://github.com/78/xiaozhi-esp32/blob/main/README_zh.md#%E7%9B%B8%E5%85%B3%E5%BC%80%E6%BA%90%E9%A1%B9%E7%9B%AE) khác trong hệ sinh thái này
+Xiaozhi là một hệ sinh thái, khi bạn sử dụng sản phẩm này, bạn cũng có thể xem các [dự án xuất sắc](https://github.com/78/xiaozhi-esp32/blob/main/README_zh.md#%E7%9B%B8%E5%85%B3%E5%BC%80%E6%BA%90%E9%A1%B9%E7%9B%AE) khác trong hệ sinh thái này, dưới đây là một số thành phần/dự án dự án này thường dùng, có thể chọn kết hợp sử dụng.
+
+<table>
+  <thead>
+    <tr>
+      <th align="center">Loại</th>
+      <th>Dự án</th>
+      <th>Mục đích</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center" rowspan="4">Lối vào thiết bị đầu cuối</td>
+      <td><a href="https://github.com/78/xiaozhi-esp32">78/xiaozhi-esp32</a></td>
+      <td>Firmware thiết bị ESP32 Xiaozhi, dự án này cung cấp dịch vụ backend cho nó</td>
+    </tr>
+    <tr>
+      <td><a href="https://github.com/huangjunsen0406/py-xiaozhi">huangjunsen0406/py-xiaozhi</a></td>
+      <td>Client đa phương thức đa nền tảng dựa trên Python, hỗ trợ Windows, macOS, Linux và thiết bị nhúng ARM</td>
+    </tr>
+    <tr>
+      <td><a href="https://github.com/xinnan-tech/xiaozhi-mobile">xiaozhi-mobile</a></td>
+      <td>Client đối thoại giọng nói trên điện thoại, hỗ trợ Android, iOS, HarmonyOS, cần triển khai kèm dự án này</td>
+    </tr>
+    <tr>
+      <td><a href="https://github.com/xinnan-tech/xiaozhi-digital-human">xiaozhi-digital-human</a></td>
+      <td>Client người số, chỉ cần cài trên một hộp Linux là có thể tự động đánh thức và đối thoại</td>
+    </tr>
+    <tr>
+      <td align="center">Cổng truy cập</td>
+      <td><a href="https://github.com/xinnan-tech/xiaozhi-mqtt-gateway">xiaozhi-mqtt-gateway</a></td>
+      <td>Cổng truy cập MQTT+UDP, hỗ trợ cân bằng tải động cho chương trình WebSocket phía backend</td>
+    </tr>
+    <tr>
+      <td align="center" rowspan="4">Mở rộng năng lực</td>
+      <td><a href="https://github.com/xinnan-tech/mcp-endpoint-server">mcp-endpoint-server</a></td>
+      <td>Máy chủ điểm truy cập MCP, dùng để đăng ký dịch vụ MCP tùy chỉnh, mở rộng gọi công cụ của dự án này</td>
+    </tr>
+    <tr>
+      <td><a href="https://github.com/xinnan-tech/voiceprint-api">voiceprint-api</a></td>
+      <td>Dịch vụ nhận dạng vân giọng dựa trên 3D-Speaker, dùng để nhận dạng người nói trước thiết bị</td>
+    </tr>
+    <tr>
+      <td><a href="https://github.com/xinnan-tech/xiaozhi-AutoGLM-mcp">xiaozhi-AutoGLM-mcp</a></td>
+      <td>Dịch vụ MCP dựa trên Open-AutoGLM, cho phép Xiaozhi điều khiển điện thoại Android bằng giọng nói</td>
+    </tr>
+    <tr>
+      <td><a href="https://github.com/xinnan-tech/xiaozhi-action-web">xiaozhi-action-web</a></td>
+      <td>Tương tác web cho tình huống phòng trưng bày, chuyển lệnh giọng nói thành thao tác trên trang front-end</td>
+    </tr>
+  </tbody>
+</table>
 
 ---
 
-## Danh sách nền tảng/thành phần được dự án này hỗ trợ 📋
-### LLM Mô hình ngôn ngữ
+## Danh sách thành phần 📋
 
-| Phương pháp sử dụng | Nền tảng hỗ trợ | Nền tảng miễn phí |
-|:---:|:---:|:---:|
-| Gọi giao diện OpenAI | Alibaba Bailian, Volcano Engine, DeepSeek, Zhipu, Gemini, iFLYTEK, LM Studio | Zhipu, Gemini |
-| Gọi giao diện ollama | Ollama | - |
-| Gọi giao diện dify | Dify | - |
-| Gọi giao diện fastgpt | Fastgpt | - |
-| Gọi giao diện coze | Coze | - |
-| Gọi giao diện xinference | Xinference | - |
-| Gọi giao diện homeassistant | HomeAssistant | - |
+| Thành phần / Chức năng | Mô tả chức năng | Nền tảng hỗ trợ | Nền tảng miễn phí |
+|:---|:---|:---|:---|
+| LLM Mô hình ngôn ngữ | Đối thoại thông minh | Giao diện OpenAI: Alibaba Bailian, Volcano Engine, DeepSeek, Zhipu, iFLYTEK, LM Studio<br>Giao diện khác: Ứng dụng Alibaba Bailian, Gemini, Ollama, Dify, FastGPT, Coze, Xinference, HomeAssistant | Zhipu, Gemini, iFLYTEK |
+| VLLM Mô hình thị giác | Tương tác đa phương thức | Giao diện OpenAI: Alibaba Bailian, Zhipu ChatGLMVLLM, iFLYTEK | Zhipu ChatGLMVLLM |
+| TTS Tổng hợp giọng nói | Tổng hợp giọng nói streaming | Gọi giao diện: EdgeTTS, iFLYTEK, Volcano Engine, Tencent Cloud, Alibaba Cloud và Bailian, CosyVoiceSiliconflow, TTS302AI, CozeCnTTS, CustomTTS, OpenAITTS, MinimaxTTS<br>Dịch vụ cục bộ: FishSpeech, GPT_SOVITS_V2, GPT_SOVITS_V3, IndexStreamTTS, PaddleSpeechTTS | EdgeTTS, CosyVoiceSiliconflow(một phần), IndexStreamTTS, PaddleSpeechTTS, FishSpeech, GPT_SOVITS_V2, GPT_SOVITS_V3 |
+| VAD Phát hiện hoạt động giọng nói | Phát hiện điểm bắt đầu và kết thúc giọng nói, phân biệt nói và im lặng | SileroVAD | SileroVAD |
+| ASR Nhận dạng giọng nói | Nhận dạng giọng nói streaming, hỗ trợ nhận dạng đa ngôn ngữ và xử lý giọng nói | Sử dụng cục bộ: FunASR, SherpaASR, SherpaParaformerASR, VoskASR<br>Gọi giao diện: FunASRServer, Volcano Engine, iFLYTEK, Tencent Cloud, Alibaba Cloud và Bailian, Baidu Cloud, OpenAI ASR, GroqASR, Qwen3ASRFlash | FunASR, SherpaASR, SherpaParaformerASR, VoskASR, FunASRServer |
+| Voiceprint Nhận dạng vân giọng | Đăng ký, quản lý và nhận dạng vân giọng đa người dùng; xử lý song song với ASR, nhận dạng danh tính người nói theo thời gian thực và truyền cho LLM để phản hồi cá nhân hóa | voiceprint-api(dựa trên 3D-Speaker) | voiceprint-api |
+| Memory Lưu trữ bộ nhớ | Có chức năng tóm tắt bộ nhớ | mem0ai (Gọi giao diện, hạn mức 1000 lần/tháng), [powermem](../powermem-integration.md) (Tóm tắt cục bộ, OceanBase mã nguồn mở, hỗ trợ tìm kiếm thông minh), mem_local_short(Tóm tắt cục bộ), nomem(Chế độ không có bộ nhớ), mem_report_only(Chỉ báo cáo lịch sử trò chuyện, không tóm tắt bộ nhớ, chỉ chế độ bảng điều khiển thông minh) | mem_local_short, nomem, mem_report_only |
+| Intent Nhận dạng ý định | Nhận dạng ý định mô hình lớn gắn ngoài, gọi hàm tự chủ mô hình lớn, cung cấp cơ chế xử lý ý định dạng plugin | intent_llm(nhận dạng ý định qua mô hình lớn, tính tổng quát mạnh), function_call(hoàn thành ý định qua gọi hàm mô hình lớn, tốc độ nhanh, hiệu quả tốt), nointent(không thực hiện nhận dạng ý định, trả về trực tiếp kết quả đối thoại) | Miễn phí nếu LLM đã chọn miễn phí |
+| RAG Tăng cường truy xuất thông tin | Cho phép mô hình lớn đánh giá cần gọi kho tri thức trước khi trả lời, cung cấp phản hồi đối thoại chính xác hơn | ragflow (Thu phí theo token tiêu tốn của phân đoạn, phân từ) | Miễn phí nếu LLM và mô hình nhúng đã chọn miễn phí |
+| Tool Call Gọi công cụ | Mở rộng năng lực công cụ của thiết bị và phía server | Giao thức IOT phía client, giao thức MCP phía client, giao thức MCP phía server, giao thức điểm truy cập MCP, hàm công cụ tùy chỉnh | Miễn phí nếu LLM đã chọn miễn phí |
 
-Trên thực tế, bất kỳ LLM nào hỗ trợ gọi giao diện OpenAI đều có thể truy cập sử dụng.
-
----
-
-### VLLM Mô hình thị giác
-
-| Phương pháp sử dụng | Nền tảng hỗ trợ | Nền tảng miễn phí |
-|:---:|:---:|:---:|
-| Gọi giao diện OpenAI | Alibaba Bailian, Zhipu ChatGLMVLLM, iFLYTEK | Zhipu ChatGLMVLLM |
-
-Trên thực tế, bất kỳ VLLM nào hỗ trợ gọi giao diện OpenAI đều có thể truy cập sử dụng.
-
----
-
-### TTS Tổng hợp giọng nói
-
-| Phương pháp sử dụng | Nền tảng hỗ trợ | Nền tảng miễn phí |
-|:---:|:---:|:---:|
-| Gọi giao diện | EdgeTTS, iFLYTEK, Volcano Engine, Tencent Cloud, Alibaba Cloud và Bailian, CosyVoiceSiliconflow, TTS302AI, CozeCnTTS, CustomTTS, OpenAITTS, MinimaxTTS | EdgeTTS, CosyVoiceSiliconflow(một phần) |
-| Dịch vụ cục bộ | FishSpeech, GPT_SOVITS_V2, GPT_SOVITS_V3, IndexStreamTTS, PaddleSpeechTTS | IndexStreamTTS, PaddleSpeechTTS, FishSpeech, GPT_SOVITS_V2, GPT_SOVITS_V3 |
-
----
-
-### VAD Phát hiện hoạt động giọng nói
-
-| Loại  |   Tên nền tảng    | Phương pháp sử dụng | Mô hình thu phí | Ghi chú |
-|:---:|:---------:|:----:|:----:|:--:|
-| VAD | SileroVAD | Sử dụng cục bộ |  Miễn phí  |    |
-
----
-
-### ASR Nhận dạng giọng nói
-
-| Phương pháp sử dụng | Nền tảng hỗ trợ | Nền tảng miễn phí |
-|:---:|:---:|:---:|
-| Sử dụng cục bộ | FunASR, SherpaASR, SherpaParaformerASR, VoskASR | FunASR, SherpaASR, SherpaParaformerASR, VoskASR |
-| Gọi giao diện | FunASRServer, Volcano Engine, iFLYTEK, Tencent Cloud, Alibaba Cloud và Bailian, Baidu Cloud, OpenAI ASR, GroqASR, Qwen3ASRFlash | FunASRServer |
-
----
-
-### Voiceprint Nhận dạng vân giọng
-
-| Phương pháp sử dụng | Nền tảng hỗ trợ | Nền tảng miễn phí |
-|:---:|:---:|:---:|
-| Gọi giao diện | Dịch vụ nhận dạng vân giọng (voiceprint-api) | - |
-
-Nhận dạng vân giọng cần dịch vụ [voiceprint-api](https://github.com/xinnan-tech/voiceprint-api) được triển khai riêng (dựa trên 3D-Speaker) và MySQL. Xem [hướng dẫn tích hợp voiceprint](../voiceprint-integration.md).
-
----
-
-### Memory Lưu trữ bộ nhớ
-
-|   Loại   |      Tên nền tảng       | Phương pháp sử dụng |   Mô hình thu phí    | Ghi chú |
-|:------:|:---------------:|:----:|:---------:|:--:|
-| Memory |     mem0ai      | Gọi giao diện | Hạn mức 1000 lần/tháng |    |
-| Memory |     [powermem](../powermem-integration.md)    | Tóm tắt cục bộ | Phụ thuộc vào LLM và DB |  OceanBase mã nguồn mở, hỗ trợ tìm kiếm thông minh  |
-| Memory | mem_local_short | Tóm tắt cục bộ |    Miễn phí     |    |
-| Memory |     nomem       | Chế độ không có bộ nhớ |    Miễn phí     |    |
-| Memory | mem_report_only | Chỉ báo cáo |    Miễn phí     | Chỉ báo cáo lịch sử trò chuyện, không tóm tắt bộ nhớ |
-
----
-
-### Intent Nhận dạng ý định
-
-|   Loại   |     Tên nền tảng      | Phương pháp sử dụng |  Mô hình thu phí   |          Ghi chú           |
-|:------:|:-------------:|:----:|:-------:|:---------------------:|
-| Intent |  intent_llm   | Gọi giao diện | Thu phí theo LLM |    Nhận dạng ý định qua mô hình lớn, tính tổng quát mạnh     |
-| Intent | function_call | Gọi giao diện | Thu phí theo LLM | Hoàn thành ý định qua gọi hàm mô hình lớn, tốc độ nhanh, hiệu quả tốt |
-| Intent |    nointent   | Chế độ không có ý định |    Miễn phí     |    Không thực hiện nhận dạng ý định, trả về trực tiếp kết quả đối thoại     |
-
----
-
-### Rag Tăng cường truy xuất thông tin
-
-|   Loại   |     Tên nền tảng      | Phương pháp sử dụng |  Mô hình thu phí   |          Ghi chú           |
-|:------:|:-------------:|:----:|:-------:|:---------------------:|
-| Rag |  ragflow   | Gọi giao diện | Thu phí theo token tiêu tốn của phân đoạn, phân từ |    Sử dụng chức năng tăng cường truy xuất của RagFlow, cung cấp phản hồi đối thoại chính xác hơn     |
-
+Trên thực tế, bất kỳ LLM / VLLM nào hỗ trợ gọi giao diện OpenAI đều có thể truy cập sử dụng.
 ---
 
 ## Lời cảm ơn 🙏
@@ -354,6 +307,14 @@ Nhận dạng vân giọng cần dịch vụ [voiceprint-api](https://github.com
 | <img src="../images/logo_huiyuan.png" width="160"> | [Huiyuan Design](http://ui.kwd988.net/) | Cảm ơn [Huiyuan Design](http://ui.kwd988.net/) đã cung cấp giải pháp thị giác chuyên nghiệp cho dự án này, sử dụng kinh nghiệm thực tế thiết kế phục vụ hơn nghìn doanh nghiệp, trao quyền cho trải nghiệm người dùng sản phẩm của dự án này |
 | <img src="../images/logo_qinren.png" width="160"> | [Xi'an Qinren Information Technology](https://www.029app.com/) | Cảm ơn [Xi'an Qinren Information Technology](https://www.029app.com/) đã làm sâu sắc hệ thống thị giác của dự án này, đảm bảo tính nhất quán và khả năng mở rộng của phong cách thiết kế tổng thể trong ứng dụng đa tình huống |
 | <img src="../images/logo_contributors.png" width="160"> | [Người đóng góp mã](https://github.com/xinnan-tech/xiaozhi-esp32-server/graphs/contributors) | Cảm ơn [tất cả người đóng góp mã](https://github.com/xinnan-tech/xiaozhi-esp32-server/graphs/contributors), sự cống hiến của bạn khiến dự án mạnh mẽ và vững chắc hơn. |
+
+---
+
+## Hướng dẫn đóng góp 🤝
+
+Nếu bạn là một nhà phát triển phần mềm, đây có một [Lá thư mở gửi các nhà phát triển](../contributor_open_letter.md), chào mừng tham gia!
+
+---
 
 
 <a href="https://www.star-history.com/?repos=xinnan-tech%2Fxiaozhi-esp32-server&type=date&legend=top-left">
