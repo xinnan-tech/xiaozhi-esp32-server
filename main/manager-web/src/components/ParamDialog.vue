@@ -1,6 +1,6 @@
 <template>
   <CustomDialog
-    :title="title"
+    :title="title || $t('paramManagement.addParam')"
     :visible.sync="visible"
     width="720px"
     class="param-dialog-wrapper"
@@ -64,7 +64,7 @@ export default {
   props: {
     title: {
       type: String,
-      default: '新增参数'
+      default: ''
     },
     visible: {
       type: Boolean,
@@ -121,7 +121,7 @@ export default {
             // 检查除最后一行外的每行是否以分号结尾
             for (let i = 0; i < lines.length - 1; i++) {
               if (!lines[i].trim().endsWith(';')) {
-                this.$message.error('数组格式错误，需要使用英文分号结尾');
+                this.$message.error(this.$t('paramDialog.arrayFormatError'));
                 return;
               }
             }

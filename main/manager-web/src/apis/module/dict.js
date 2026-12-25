@@ -1,5 +1,6 @@
 import { getServiceUrl } from '../api';
 import RequestService from '../httpRequest';
+import i18n from '@/i18n';
 
 export default {
     // 获取字典类型列表
@@ -20,7 +21,7 @@ export default {
             })
             .networkFail((err) => {
                 console.error('获取字典类型列表失败:', err)
-                this.$message.error(err.msg || '获取字典类型列表失败')
+                this.$message.error(err.msg || this.$t('dict.getTypeListFailed'))
                 RequestService.reAjaxFun(() => {
                     this.getDictTypeList(params, callback)
                 })
@@ -38,7 +39,7 @@ export default {
             })
             .networkFail((err) => {
                 console.error('获取字典类型详情失败:', err)
-                this.$message.error(err.msg || '获取字典类型详情失败')
+                this.$message.error(err.msg || this.$t('dict.getTypeDetailFailed'))
                 RequestService.reAjaxFun(() => {
                     this.getDictTypeDetail(id, callback)
                 })
@@ -57,7 +58,7 @@ export default {
             })
             .networkFail((err) => {
                 console.error('新增字典类型失败:', err)
-                this.$message.error(err.msg || '新增字典类型失败')
+                this.$message.error(err.msg || this.$t('dict.addTypeFailed'))
                 RequestService.reAjaxFun(() => {
                     this.addDictType(data, callback)
                 })
@@ -76,7 +77,7 @@ export default {
             })
             .networkFail((err) => {
                 console.error('更新字典类型失败:', err)
-                this.$message.error(err.msg || '更新字典类型失败')
+                this.$message.error(err.msg || this.$t('dict.updateTypeFailed'))
                 RequestService.reAjaxFun(() => {
                     this.updateDictType(data, callback)
                 })
@@ -95,7 +96,7 @@ export default {
             })
             .networkFail((err) => {
                 console.error('删除字典类型失败:', err)
-                this.$message.error(err.msg || '删除字典类型失败')
+                this.$message.error(err.msg || this.$t('dict.deleteTypeFailed'))
                 RequestService.reAjaxFun(() => {
                     this.deleteDictType(ids, callback)
                 })
@@ -121,7 +122,7 @@ export default {
             })
             .networkFail((err) => {
                 console.error('获取字典数据列表失败:', err)
-                this.$message.error(err.msg || '获取字典数据列表失败')
+                this.$message.error(err.msg || this.$t('dict.getDataListFailed'))
                 RequestService.reAjaxFun(() => {
                     this.getDictDataList(params, callback)
                 })
@@ -139,7 +140,7 @@ export default {
             })
             .networkFail((err) => {
                 console.error('获取字典数据详情失败:', err)
-                this.$message.error(err.msg || '获取字典数据详情失败')
+                this.$message.error(err.msg || this.$t('dict.getDataDetailFailed'))
                 RequestService.reAjaxFun(() => {
                     this.getDictDataDetail(id, callback)
                 })
@@ -158,7 +159,7 @@ export default {
             })
             .networkFail((err) => {
                 console.error('新增字典数据失败:', err)
-                this.$message.error(err.msg || '新增字典数据失败')
+                this.$message.error(err.msg || this.$t('dict.addDataFailed'))
                 RequestService.reAjaxFun(() => {
                     this.addDictData(data, callback)
                 })
@@ -177,7 +178,7 @@ export default {
             })
             .networkFail((err) => {
                 console.error('更新字典数据失败:', err)
-                this.$message.error(err.msg || '更新字典数据失败')
+                this.$message.error(err.msg || this.$t('dict.updateDataFailed'))
                 RequestService.reAjaxFun(() => {
                     this.updateDictData(data, callback)
                 })
@@ -196,7 +197,7 @@ export default {
             })
             .networkFail((err) => {
                 console.error('删除字典数据失败:', err)
-                this.$message.error(err.msg || '删除字典数据失败')
+                this.$message.error(err.msg || this.$t('dict.deleteDataFailed'))
                 RequestService.reAjaxFun(() => {
                     this.deleteDictData(ids, callback)
                 })
@@ -214,7 +215,7 @@ export default {
                     if (res.data && res.data.code === 0) {
                         resolve(res.data)
                     } else {
-                        reject(new Error(res.data?.msg || '获取字典数据列表失败'))
+                        reject(new Error(res.data?.msg || i18n.t('dict.getDataListFailed')))
                     }
                 })
                 .networkFail((err) => {

@@ -20,7 +20,7 @@
           v-if="showSelection"
           width="55"
           align="center"
-          label="选择"
+          :label="$t('common.select')"
         >
           <template slot-scope="scope">
             <slot
@@ -67,7 +67,7 @@
         <!-- 操作列 -->
         <el-table-column
           v-if="showOperations"
-          :label="operationsLabel"
+          :label="operationsLabel || $t('common.operations')"
           align="center"
           :width="operationsWidth"
         >
@@ -125,7 +125,7 @@ export default {
     },
     operationsLabel: {
       type: String,
-      default: '操作'
+      default: ''
     },
     operationsWidth: {
       type: [String, Number],
