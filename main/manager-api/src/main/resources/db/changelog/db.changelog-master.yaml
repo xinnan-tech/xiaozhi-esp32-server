@@ -754,6 +754,13 @@ databaseChangeLog:
             encoding: utf8
             path: classpath:db/changelog/202609172100.sql
   - changeSet:
+      id: 202610231200
+      author: wk01
+      changes:
+        - sqlFile:
+            encoding: utf8
+            path: classpath:db/changelog/202610231200.sql
+  - changeSet:
       id: 202610261030
       author: RanChen
       changes:

@@ -266,6 +266,7 @@ export class UIController {
         const deviceMacInput = document.getElementById('deviceMac');
         const deviceNameInput = document.getElementById('deviceName');
         const clientIdInput = document.getElementById('clientId');
+        const activationCodeInput = document.getElementById('activationCode');
 
         toggleButton.addEventListener('click', () => {
             this.isEditing = !this.isEditing;
@@ -273,6 +274,7 @@ export class UIController {
             deviceMacInput.disabled = !this.isEditing;
             deviceNameInput.disabled = !this.isEditing;
             clientIdInput.disabled = !this.isEditing;
+            if (activationCodeInput) activationCodeInput.disabled = !this.isEditing;
 
             toggleButton.textContent = this.isEditing ? '确定' : '编辑';
 

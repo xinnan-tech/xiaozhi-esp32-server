@@ -43,6 +43,16 @@ export function loadConfig() {
     if (savedOtaUrl) {
         otaUrlInput.value = savedOtaUrl;
     }
+
+    // 激活码和 token 要读回来，否则刷新页面就断了：激活码用掉即作废
+    const activationCodeInput = document.getElementById('activationCode');
+    if (activationCodeInput) {
+        activationCodeInput.value = localStorage.getItem('xz_tester_activationCode') || '';
+    }
+    const token = localStorage.getItem('xz_tester_token');
+    if (token) {
+        sessionStorage.setItem('xz_tester_token', token);
+    }
 }
 
 // 保存配置
@@ -54,6 +64,10 @@ export function saveConfig() {
     localStorage.setItem('xz_tester_deviceMac', deviceMacInput.value);
     localStorage.setItem('xz_tester_deviceName', deviceNameInput.value);
     localStorage.setItem('xz_tester_clientId', clientIdInput.value);
+    const activationCodeInput = document.getElementById('activationCode');
+    if (activationCodeInput) {
+        localStorage.setItem('xz_tester_activationCode', activationCodeInput.value.trim());
+    }
 }
 
 // 获取配置值
@@ -63,7 +77,10 @@ export function getConfig() {
         deviceId: deviceMac,  // 使用MAC地址作为deviceId
         deviceName: document.getElementById('deviceName').value.trim(),
         deviceMac: deviceMac,
-        clientId: document.getElementById('clientId').value.trim()
+        clientId: document.getElementById('clientId').value.trim(),
+        activationCode: document.getElementById('activationCode')?.value.trim() || '',
+        // 有 token 就用它续签，激活码是一次性的，用掉即失效
+        token: sessionStorage.getItem('xz_tester_token') || ''
     };
 }
 
