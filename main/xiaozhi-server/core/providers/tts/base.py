@@ -81,6 +81,11 @@ class TTSProviderBase(ABC):
         # 流式滑动窗口：待匹配的缓存文本
         self._pending_prefix = ""
         self.tts_text_buff = []
+        # Extra sentence-cut punctuation (from config). Useful for languages that
+        # end sentences with ".", e.g. English — the default (CJK) set does not cut
+        # there. Omitted => original upstream behavior.
+        #   tts_extra_sentence_punctuations: "."   (a string of characters)
+        extra_punct = tuple(config.get("tts_extra_sentence_punctuations", "") or "")
         self.punctuations = (
             "。",
             "？",
@@ -90,7 +95,7 @@ class TTSProviderBase(ABC):
             "；",
             ";",
             "：",
-        )
+        ) + extra_punct
         self.first_sentence_punctuations = (
             "，",
             "~",
@@ -104,7 +109,10 @@ class TTSProviderBase(ABC):
             "；",
             ";",
             "：",
-        )
+        ) + extra_punct
+        # Characters that, between digits, are NOT a sentence end (e.g. "." in "3.5").
+        # Derived automatically from the extras that are common numeric separators.
+        self._numeric_extra = frozenset(c for c in extra_punct if c in ".")
         self.processed_chars = 0
         self.is_first_sentence = True
 
@@ -548,9 +556,11 @@ class TTSProviderBase(ABC):
     # 数字内部的分隔符不是句末：1,280 / 1，280 的逗号，15：30 的冒号。
     _NUMERIC_COMMAS = frozenset(",，")
     _NUMERIC_COLONS = frozenset("：")
+    # Extra numeric separators (e.g. "." in "3.5"). Empty default = upstream;
+    # populated by __init__ from tts_extra_sentence_punctuations.
+    _numeric_extra = frozenset()
 
-    @classmethod
-    def _is_numeric_separator(cls, text: str, index: int) -> bool:
+    def _is_numeric_separator(self, text: str, index: int) -> bool:
         """数字里的逗号、冒号不能当断句点。
 
         千分位（1,280、1，280）和时刻（15：30）要留在同一段里交给 TTS。
@@ -560,38 +570,41 @@ class TTSProviderBase(ABC):
         if index <= 0 or not text[index - 1].isdigit():
             return False
         ch = text[index]
-        if ch not in cls._NUMERIC_COMMAS and ch not in cls._NUMERIC_COLONS:
+        if (
+            ch not in self._NUMERIC_COMMAS
+            and ch not in self._NUMERIC_COLONS
+            and ch not in self._numeric_extra
+        ):
             return False
         return index + 1 >= len(text) or text[index + 1].isdigit()
 
-    @classmethod
-    def _quote_safe_cut(cls, text: str, pos: int, punctuations) -> int:
+    def _quote_safe_cut(self, text: str, pos: int, punctuations) -> int:
         """避免在引号内切分（如 「わぁ！」って / “好！”他说）。
 
         候选位置之后紧跟的右引号和句末标点一并带走；若候选位于未闭合的引号内，
         或右引号后句子还在继续，则顺延到下一个标点；都不安全时返回 -1，等待更多文本。
         """
-        if not any(ch in cls._QUOTE_CHARS for ch in text):
+        if not any(ch in self._QUOTE_CHARS for ch in text):
             # 全文不含引号/括号：不存在未闭合引号，右引号也无需携带，候选位置必然安全
             return pos
         candidates = [pos] + [
             i
             for i, ch in enumerate(text)
-            if i > pos and ch in punctuations and not cls._is_numeric_separator(text, i)
+            if i > pos and ch in punctuations and not self._is_numeric_separator(text, i)
         ]
         for candidate in candidates:
             end = candidate + 1
             carried_closer = False
             while end < len(text) and (
-                text[end] in cls._CLOSERS or text[end] in punctuations
+                text[end] in self._CLOSERS or text[end] in punctuations
             ):
-                if text[end] in cls._CLOSERS:
+                if text[end] in self._CLOSERS:
                     carried_closer = True
                 end += 1
             segment = text[:end]
             # 前后配对的引号（「」等）用计数差检测；前后同符的引号（"）用奇偶检测
             balanced = True
-            for opener, closer in cls._QUOTE_PAIRS:
+            for opener, closer in self._QUOTE_PAIRS:
                 n_open = segment.count(opener)
                 if opener == closer:
                     if n_open % 2:
