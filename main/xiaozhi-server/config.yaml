@@ -177,14 +177,15 @@ plugins:
     # ragflow知识库id
     dataset_ids: ["123456789"]
   # 联网搜索插件配置
-  # 支持秘塔(metaso)、Tavily、Serply、Outcrawl和SpecStream五个搜索源
+  # 支持秘塔(metaso)、Tavily、Serply、Outcrawl、SpecStream 和 Context.dev（仅单模块部署）
   # 秘塔API Key申请：https://metaso.cn/search-api/api-keys
   # Tavily API Key申请：https://app.tavily.com/home
   # Serply API Key申请：https://serply.io
   # Outcrawl API Key申请：https://outcrawl.ai
   # SpecStream API Key申请：https://specstream.ai/signup?src=xiaozhi-esp32-server
+  # Context.dev API Key申请：https://www.context.dev/dashboard/api-keys
   web_search:
-    # 搜索源：metaso / tavily / serply / outcrawl / specstream
+    # 搜索源：metaso / tavily / serply / outcrawl / specstream / contextdev
     provider: "metaso"
     # 工具描述，用于告知LLM何时调用此工具，可根据需要自定义
     description: "联网搜索工具。当用户明确需要联网搜索问题时使用此工具。"
@@ -192,6 +193,9 @@ plugins:
     max_results: 5
     # 秘塔API Key（mk-前缀） / Tavily API Key（tvly-前缀） / Serply API Key / Outcrawl API Key / SpecStream API Key
     api_key: "mk-xxx"
+    # 仅单模块部署使用 Context.dev 时单独填写密钥，不复用上面的 api_key
+    # contextdev_api_key: ""
+    # include_domains: ["espressif.com"]  # 可选，仅限指定域名及其子域名
 # 声纹识别配置
 voiceprint:
   # 声纹接口地址

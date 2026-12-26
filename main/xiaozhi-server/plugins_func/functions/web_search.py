@@ -1,3 +1,6 @@
+import re
+from urllib.parse import urlsplit
+
 import httpx
 from config.logger import setup_logging
 from plugins_func.register import (
@@ -249,6 +252,79 @@ async def _search_specstream(api_key: str, query: str, max_results: int) -> str:
     return "\n".join(lines)
 
 
+async def _search_contextdev(
+    api_key: str, query: str, max_results: int, domains: list[str] | None
+) -> str:
+    """根据部署端配置限制搜索来源，不允许模型更改域名。"""
+    if not isinstance(api_key, str) or not re.fullmatch(r"[!-~]+", api_key):
+        return "请在联网搜索配置中填写有效的 contextdev_api_key。"
+    if domains is not None and (
+        not isinstance(domains, list)
+        or not 1 <= len(domains) <= 100
+        or any(
+            not isinstance(domain, str)
+            or not re.fullmatch(r"(?:[a-zA-Z0-9-]+\.)+[a-zA-Z0-9-]+", domain)
+            for domain in domains
+        )
+    ):
+        return "请检查联网搜索配置中的 include_domains 域名列表。"
+
+    limit = max(1, min(max_results, 100))
+    payload = {"query": query, "limit": limit, "index": {"id": "web"}}
+    if domains:
+        payload["index"]["includeDomains"] = domains
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(15.0, connect=3.0), follow_redirects=False
+    ) as client:
+        response = await client.post(
+            "https://api.context.dev/v1/search",
+            json=payload,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "User-Agent": "xiaozhi-esp32-server",
+            },
+        )
+
+    logger.bind(tag=TAG).debug(f"Context.dev搜索响应 | status: {response.status_code}")
+    if response.status_code in (401, 403):
+        return "联网搜索请求失败，请检查API Key是否正确。"
+    if response.status_code in (402, 429):
+        return "联网搜索被限流或额度已用完，请稍后重试或检查账户余额。"
+    if response.status_code != 200:
+        return "联网搜索请求失败，请稍后重试。"
+
+    data = response.json()
+    results = data.get("results") if isinstance(data, dict) else None
+    if not isinstance(results, list):
+        return "联网搜索请求失败，请稍后重试。"
+
+    lines = ["【联网搜索结果】"]
+    count = 0
+    for item in results:
+        if not isinstance(item, dict):
+            continue
+        if domains:
+            url = item.get("url")
+            try:
+                host = urlsplit(url).hostname if isinstance(url, str) else None
+            except ValueError:
+                continue
+            if not host or not any(
+                host == domain.lower() or host.endswith("." + domain.lower())
+                for domain in domains
+            ):
+                continue
+        count += 1
+        lines.append(f"{count}. 标题：{item.get('title') or '无标题'}")
+        if item.get("published_at"):
+            lines.append(f"   日期：{item['published_at']}")
+        if item.get("description"):
+            lines.append(f"   摘要：{item['description']}")
+        if count == limit:
+            break
+    return "\n".join(lines).replace(api_key, "***") if count else "未找到相关搜索结果。"
+
+
 @register_function("web_search", WEB_SEARCH_FUNCTION_DESC, ToolType.SYSTEM_CTL)
 async def web_search(conn: "ConnectionHandler", query: str = None):
     logger.bind(tag=TAG).info(f"web_search 被调用 | query={query}")
@@ -260,7 +336,9 @@ async def web_search(conn: "ConnectionHandler", query: str = None):
     max_results = int(web_search_config.get("max_results", 3))
     logger.bind(tag=TAG).info(f"web_search 配置 | provider={provider} | max_results={max_results} | config_keys={list(web_search_config.keys())}")
 
-    api_key = web_search_config.get("api_key", "")
+    # 切换搜索源时不能把原搜索源的密钥发送给 Context.dev。
+    key_name = "contextdev_api_key" if provider == "contextdev" else "api_key"
+    api_key = web_search_config.get(key_name, "")
     if not api_key:
         return ActionResponse(
             Action.REQLLM,
@@ -279,6 +357,10 @@ async def web_search(conn: "ConnectionHandler", query: str = None):
             result_text = await _search_outcrawl(api_key, query, max_results)
         elif provider == "specstream":
             result_text = await _search_specstream(api_key, query, max_results)
+        elif provider == "contextdev":
+            result_text = await _search_contextdev(
+                api_key, query, max_results, web_search_config.get("include_domains")
+            )
         else:
             return ActionResponse(
                 Action.REQLLM,
@@ -293,7 +375,8 @@ async def web_search(conn: "ConnectionHandler", query: str = None):
         logger.bind(tag=TAG).error(f"联网搜索请求失败: {e}")
         result_text = "联网搜索请求失败，请稍后重试。"
     except Exception as e:
-        logger.bind(tag=TAG).error(f"联网搜索异常: {e}")
+        detail = type(e).__name__ if provider == "contextdev" else e
+        logger.bind(tag=TAG).error(f"联网搜索异常: {detail}")
         result_text = "联网搜索出现异常，请稍后重试。"
 
     return ActionResponse(Action.REQLLM, result_text, None)
