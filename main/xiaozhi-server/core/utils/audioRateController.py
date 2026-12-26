@@ -154,6 +154,21 @@ class AudioRateController:
         self.queue_has_data_event.clear()
         self._last_queue_empty_time = time.monotonic()  # 记录队列清空时间
 
+    async def wait_until_drained(self) -> bool:
+        """等待当前发送循环排空；发送任务提前结束或被替换时返回 False。"""
+        sender = self.pending_send_task
+        while not self.queue_empty_event.is_set():
+            if sender is None or sender.done() or sender is not self.pending_send_task:
+                return False
+            drained = asyncio.create_task(self.queue_empty_event.wait())
+            try:
+                await asyncio.wait({drained, sender}, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                # 只清理本次等待，不取消共享的发送任务或改动后续轮次的事件。
+                drained.cancel()
+                await asyncio.gather(drained, return_exceptions=True)
+        return sender is self.pending_send_task
+
     def start_sending(self, send_audio_callback):
         """
         启动异步发送任务
