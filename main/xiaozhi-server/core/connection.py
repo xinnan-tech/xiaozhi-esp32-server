@@ -30,6 +30,7 @@ from core.utils.modules_initialize import (
 )
 from core.handle.reportHandle import report, enqueue_tool_report
 from core.utils.report_queue import ReportQueue
+from core.utils.memory_query import query_chat_memory
 from core.providers.tts.default import DefaultTTS
 from concurrent.futures import ThreadPoolExecutor
 from core.utils.dialogue import Message, Dialogue
@@ -1279,13 +1280,9 @@ class ConnectionHandler:
 
         try:
             # 使用带记忆的对话
-            memory_str = None
-            # 仅当query非空（代表用户询问）时查询记忆
-            if self.memory is not None and query:
-                future = asyncio.run_coroutine_threadsafe(
-                    self.memory.query_memory(query), self.loop
-                )
-                memory_str = future.result()
+            memory_str = query_chat_memory(
+                self, query, lambda: self._turn_cancelled(current_sentence_id)
+            )
 
             if self._turn_cancelled(current_sentence_id):
                 return True
