@@ -20,6 +20,7 @@ from core.handle.reportHandle import enqueue_asr_report
 from core.utils.util import remove_punctuation_and_length, tail_bytes
 from core.utils.voiceprint_provider import SpeakerIdentification
 from core.handle.receiveAudioHandle import handleAudioMessage
+from core.utils.voiceprint_wait import recognize_with_voiceprint
 from typing import Optional, Tuple, List, NamedTuple, TYPE_CHECKING
 
 
@@ -125,12 +126,12 @@ class ASRProviderBase(ABC):
             )
 
             if conn.voiceprint_provider and wav_data:
-                voiceprint_task = conn.voiceprint_provider.identify_speaker_detail(
-                    wav_data, conn.session_id
-                )
                 # 并发等待两个结果
-                asr_result, voiceprint_result = await asyncio.gather(
-                    asr_task, voiceprint_task, return_exceptions=True
+                asr_result, voiceprint_result = await recognize_with_voiceprint(
+                    conn, asr_task,
+                    lambda: conn.voiceprint_provider.identify_speaker_detail(
+                        wav_data, conn.session_id
+                    ),
                 )
             else:
                 asr_result = await asr_task

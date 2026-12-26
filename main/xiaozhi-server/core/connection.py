@@ -46,6 +46,7 @@ from config.logger import setup_logging, build_module_string, create_connection_
 from config.manage_api_client import DeviceNotFoundException, DeviceBindException, generate_and_save_chat_title
 from core.utils.prompt_manager import PromptManager
 from core.utils.voiceprint_provider import VoiceprintProvider, UNKNOWN_SPEAKER_NAME
+from core.utils.voiceprint_wait import close_voiceprint_wait
 from core.utils.util import get_system_error_response
 from core.utils import textUtils
 
@@ -1813,6 +1814,7 @@ class ConnectionHandler:
             ):
                 self.vad.release_conn_resources(self)
 
+            close_voiceprint_wait(self)
             # 清理opus解码器
             if hasattr(self, "_connection_opus_decoder"):
                 try:
