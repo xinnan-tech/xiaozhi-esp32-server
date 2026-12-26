@@ -14,6 +14,7 @@ from core.handle.sendAudioHandle import send_stt_message, send_tts_message
 from core.handle.textMessageHandler import TextMessageHandler
 from core.handle.textMessageType import TextMessageType
 from core.utils.util import remove_punctuation_and_length
+from core.utils.utterance import invalidate_utterances
 from core.providers.tts.dto.dto import ContentType, TTSMessageDTO, SentenceType
 
 
@@ -55,7 +56,10 @@ class ListenTextMessageHandler(TextMessageHandler):
                     conn.reset_audio_states()
 
                     if len(asr_audio_task) > 0:
-                        await conn.asr.handle_voice_stop(conn, asr_audio_task)
+                        if getattr(conn, "config", {}).get("asr_overlap_vad") is True:
+                            await conn.asr._dispatch_utterance(conn, asr_audio_task)
+                        else:
+                            await conn.asr.handle_voice_stop(conn, asr_audio_task)
         elif msg_json["state"] == "detect":
             conn.client_have_voice = False
             conn.reset_audio_states()
@@ -68,6 +72,7 @@ class ListenTextMessageHandler(TextMessageHandler):
 
                 # 检查是否是设备呼叫指令 [device_call]
                 if original_text.startswith("[device_call]"):
+                    invalidate_utterances(conn)
                     # 提取 tag 后的文本
                     call_text = original_text[len("[device_call]"):].strip()
                     conn.logger.bind(tag=TAG).info(f"收到设备呼叫指令: {call_text}")
@@ -103,6 +108,7 @@ class ListenTextMessageHandler(TextMessageHandler):
                 enable_greeting = conn.config.get("enable_greeting", True)
 
                 if is_wakeup_words and not enable_greeting:
+                    invalidate_utterances(conn)
                     # 如果是唤醒词，且关闭了唤醒词回复，就不用回答
                     await send_stt_message(conn, original_text)
                     await send_tts_message(conn, "stop", None)

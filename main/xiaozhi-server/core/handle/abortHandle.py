@@ -1,4 +1,5 @@
 import json
+from core.utils.utterance import invalidate_utterances
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -20,6 +21,7 @@ async def handleAbortMessage(conn: "ConnectionHandler", from_device: bool = True
             return
 
     # 设置成打断状态，会自动打断llm、tts任务
+    invalidate_utterances(conn)
     conn.close_after_chat = False
     conn.client_abort = True
     conn.clear_queues()

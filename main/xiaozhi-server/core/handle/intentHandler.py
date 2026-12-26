@@ -12,6 +12,7 @@ from plugins_func.register import Action, ActionResponse
 from core.handle.sendAudioHandle import send_stt_message
 from core.handle.reportHandle import enqueue_tool_report
 from core.utils.util import remove_punctuation_and_length
+from core.utils.utterance import utterance_expired
 from core.providers.tts.dto.dto import TTSMessageDTO, SentenceType
 
 TAG = __name__
@@ -42,7 +43,7 @@ async def handle_user_intent(conn: "ConnectionHandler", text, speaker=None):
         return False
     # 使用LLM进行意图分析
     intent_result = await analyze_intent_with_llm(conn, text)
-    if not intent_result:
+    if not intent_result or utterance_expired(conn):
         return False
     # 会话开始时生成sentence_id
     conn.sentence_id = str(uuid.uuid4().hex)
@@ -100,6 +101,8 @@ async def process_intent_result(
 
             if function_name == "result_for_context":
                 await send_stt_message(conn, original_text)
+                if utterance_expired(conn):
+                    return True
                 conn.client_abort = False
 
                 def process_context_result():
@@ -149,6 +152,8 @@ async def process_intent_result(
             }
 
             await send_stt_message(conn, original_text)
+            if utterance_expired(conn):
+                return True
             conn.client_abort = False
 
             # 准备工具调用参数
