@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from core.connection import ConnectionHandler
 from core.utils import textUtils
+from core.utils.voice_timing import mark_sentence
 from core.utils.util import audio_to_conn_data
 from core.providers.tts.dto.dto import SentenceType
 from core.utils.audioRateController import AudioRateController
@@ -43,6 +44,8 @@ async def sendAudioMessage(conn: "ConnectionHandler", sentenceType, audios, text
 
     if conn.client_abort or sentence_id != conn.sentence_id:
         return
+    if audios and getattr(conn, "_voice_timing", None):
+        mark_sentence(conn, sentence_id, "audio_ready")
     await sendAudio(conn, audios)
     if conn.client_abort or sentence_id != conn.sentence_id:
         return
@@ -284,6 +287,8 @@ async def _do_send_audio(conn: "ConnectionHandler", opus_packet, flow_control):
         await conn.websocket.send(opus_packet)
 
     # 更新流控状态
+    if packet_index == 0:
+        mark_sentence(conn, flow_control.get("sentence_id"), "first_audio_sent")
     flow_control["packet_count"] = packet_index + 1
     flow_control["sequence"] = sequence + 1
 
@@ -324,6 +329,8 @@ async def send_tts_message(conn: "ConnectionHandler", state, text=None, sentence
 
     # 发送消息到客户端
     await conn.websocket.send(json.dumps(message))
+    if state == "stop":
+        mark_sentence(conn, current_sentence_id, "stop_sent", final=True)
 
 
 async def send_stt_message(conn: "ConnectionHandler", text):

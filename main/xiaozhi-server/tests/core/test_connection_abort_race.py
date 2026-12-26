@@ -184,6 +184,39 @@ def test_cancel_during_memory_wait_is_preserved(monkeypatch):
     assert _sent_texts(conn) == []
 
 
+def test_timing_marks_failed_submission(monkeypatch):
+    from unittest.mock import Mock
+    from core.handle import receiveAudioHandle
+    from core.utils.voice_timing import VoiceTiming
+
+    conn = _make_conn([])
+    conn.need_bind = False
+    conn.max_output_size = 0
+    conn.client_is_speaking = False
+    conn.executor = SimpleNamespace(submit=Mock(side_effect=RuntimeError("closed")))
+    monkeypatch.setattr(receiveAudioHandle, "handle_user_intent", AsyncMock(return_value=False))
+    monkeypatch.setattr(receiveAudioHandle, "send_stt_message", AsyncMock())
+    trace = VoiceTiming(conn.logger)
+    with pytest.raises(RuntimeError, match="closed"):
+        asyncio.run(receiveAudioHandle.startToChat(conn, "问题", timing=trace))
+    assert trace.finished and "submit_failed" in trace.seen
+    assert "chat_start" not in trace.seen
+
+
+def test_timing_marks_model_initialization_failure():
+    from unittest.mock import Mock
+    from core.utils.voice_timing import VoiceTiming
+
+    conn = _make_conn([])
+    trace = VoiceTiming(conn.logger)
+    conn._voice_timing = ("turn-1", trace)
+    conn.llm.response = Mock(side_effect=ConnectionError("offline"))
+    conn.chat("问题", current_sentence_id="turn-1")
+    conn.llm.response.assert_called_once()
+    assert trace.finished and "llm_init_failed" in trace.seen
+    assert "first_text" not in trace.seen
+
+
 def test_delayed_old_worker_cannot_claim_new_turn():
     conn = _make_conn(["新回答"])
     conn.sentence_id = "new-turn"

@@ -29,7 +29,7 @@ async def handleAudioMessage(conn: "ConnectionHandler", pcm_frame):
     if conn.client_aec and have_voice:
         if conn.client_is_speaking and conn.client_listen_mode != "manual":
             # 服务端基于当前 VAD 触发，不存在设备消息迟到问题，跳过残留判定
-            await handleAbortMessage(conn, from_device=False)
+            await handleAbortMessage(conn, from_device=False, source="vad")
     # 设备长时间空闲检测，用于say goodbye
     await no_voice_close_connect(conn, have_voice)
     # 接收音频
@@ -42,7 +42,7 @@ async def resume_vad_detection(conn: "ConnectionHandler"):
     conn.just_woken_up = False
 
 
-async def startToChat(conn: "ConnectionHandler", text, speaker=None):
+async def startToChat(conn: "ConnectionHandler", text, speaker=None, timing=None):
     """speaker: 本轮声纹身份快照，随调用链传递。"""
     # 检查输入是否是JSON格式（包含说话人信息）
     speaker_name = None
@@ -90,13 +90,15 @@ async def startToChat(conn: "ConnectionHandler", text, speaker=None):
     # manual 模式下不打断正在播放的内容
     if conn.client_is_speaking and conn.client_listen_mode != "manual":
         # 轮前 barge-in：sentence_id 尚未换轮，残留判定会误判为上一轮残留而吞掉
-        await handleAbortMessage(conn, from_device=False)
+        await handleAbortMessage(conn, from_device=False, source="new_request")
 
     # 首先进行意图分析，使用实际文本内容
     intent_handled = await handle_user_intent(conn, actual_text, speaker=speaker)
 
     if intent_handled:
         # 如果意图已被处理，不再进行聊天
+        if timing:
+            timing.mark("intent_handled", final=True)
         return
 
     # 意图未被处理，继续常规聊天流程，使用实际文本内容
@@ -107,10 +109,18 @@ async def startToChat(conn: "ConnectionHandler", text, speaker=None):
     sentence_id = uuid.uuid4().hex
     conn.sentence_id = sentence_id
     conn.client_abort = False
-    conn.executor.submit(
-        conn.chat, actual_text, depth=0, speaker=speaker,
-        current_sentence_id=sentence_id,
-    )
+    conn._voice_timing = (sentence_id, timing) if timing else None
+    if timing:
+        timing.mark("chat_submit")
+    try:
+        conn.executor.submit(
+            conn.chat, actual_text, depth=0, speaker=speaker,
+            current_sentence_id=sentence_id,
+        )
+    except Exception:
+        if timing:
+            timing.mark("submit_failed", final=True)
+        raise
 
 
 async def no_voice_close_connect(conn: "ConnectionHandler", have_voice):
