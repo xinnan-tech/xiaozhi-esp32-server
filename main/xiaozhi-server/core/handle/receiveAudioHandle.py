@@ -1,12 +1,12 @@
 import time
 import json
-import asyncio
 import uuid
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from core.connection import ConnectionHandler
 from core.utils.util import audio_to_conn_data
+from core.utils.wakeup_guard import wakeup_guard_active
 from core.handle.abortHandle import handleAbortMessage
 from core.handle.intentHandler import handle_user_intent
 from core.utils.output_counter import check_device_output_limit
@@ -16,15 +16,10 @@ TAG = __name__
 
 
 async def handleAudioMessage(conn: "ConnectionHandler", pcm_frame):
-    # 当前片段是否有人说话
-    have_voice = conn.vad.is_vad(conn, pcm_frame)
-    # 如果设备刚刚被唤醒，短暂忽略VAD检测
-    if hasattr(conn, "just_woken_up") and conn.just_woken_up:
-        have_voice = False
-        # 设置一个短暂延迟后恢复VAD检测
-        if not hasattr(conn, "vad_resume_task") or conn.vad_resume_task.done():
-            conn.vad_resume_task = asyncio.create_task(resume_vad_detection(conn))
+    # 从唤醒事件计时，避免设备播放完毕后才上行首帧时再静音两秒。
+    if wakeup_guard_active(conn):
         return
+    have_voice = conn.vad.is_vad(conn, pcm_frame)
     # 服务端AEC功能需要实时触发打断
     if conn.client_aec and have_voice:
         if conn.client_is_speaking and conn.client_listen_mode != "manual":
@@ -34,12 +29,6 @@ async def handleAudioMessage(conn: "ConnectionHandler", pcm_frame):
     await no_voice_close_connect(conn, have_voice)
     # 接收音频
     await conn.asr.receive_audio(conn, pcm_frame, have_voice)
-
-
-async def resume_vad_detection(conn: "ConnectionHandler"):
-    # 等待2秒后恢复VAD检测
-    await asyncio.sleep(2)
-    conn.just_woken_up = False
 
 
 async def startToChat(conn: "ConnectionHandler", text, speaker=None):

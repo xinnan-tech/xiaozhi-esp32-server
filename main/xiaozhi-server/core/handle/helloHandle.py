@@ -11,6 +11,7 @@ if TYPE_CHECKING:
 from core.utils.dialogue import Message
 from core.providers.tts.dto.dto import SentenceType
 from core.utils.wakeup_word import WakeupWordsConfig
+from core.utils.wakeup_guard import start_wakeup_guard
 from core.handle.sendAudioHandle import sendAudioMessage, send_tts_message
 from core.handle.reportHandle import pcm_to_wav
 from core.providers.tools.device_mcp import (
@@ -110,7 +111,7 @@ async def checkWakeupWords(conn: "ConnectionHandler", text):
     if filtered_text not in conn.config.get("wakeup_words"):
         return False
 
-    conn.just_woken_up = True
+    start_wakeup_guard(conn)
     await send_tts_message(conn, "start")
 
     # 获取当前音色
