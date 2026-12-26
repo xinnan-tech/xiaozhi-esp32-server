@@ -73,7 +73,9 @@ async def _wait_for_audio_completion(conn: "ConnectionHandler"):
         conn.logger.bind(tag=TAG).debug(
             f"等待音频发送完成，队列中还有 {len(rate_controller.queue)} 个包"
         )
-        await rate_controller.queue_empty_event.wait()
+        if not await rate_controller.wait_until_drained():
+            conn.logger.bind(tag=TAG).debug("音频发送循环提前结束，跳过尾音等待")
+            return
 
         if send_delay_ms > 0:
             # 自定义节奏：等待最后帧在客户端播放完成
