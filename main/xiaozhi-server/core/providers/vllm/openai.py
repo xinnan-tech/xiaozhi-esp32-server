@@ -11,6 +11,9 @@ logger = setup_logging()
 class VLLMProvider(VLLMProviderBase):
     def __init__(self, config):
         self.model_name = config.get("model_name")
+        # 未设置时保留原中文提示；auto 或空值尊重用户原始提问。
+        language = config.get("response_language", "中文")
+        self.response_language = str(language or "").strip()
         self.api_key = config.get("api_key")
         if "base_url" in config:
             self.base_url = config.get("base_url")
@@ -40,7 +43,10 @@ class VLLMProvider(VLLMProviderBase):
         self.client = openai.OpenAI(api_key=self.api_key, base_url=self.base_url)
 
     def response(self, question, base64_image):
-        question = question + "(请使用中文回复)"
+        if self.response_language == "中文":
+            question += "(请使用中文回复)"
+        elif self.response_language and self.response_language.lower() != "auto":
+            question += f"\nPlease respond in {self.response_language}."
         try:
             messages = [
                 {
