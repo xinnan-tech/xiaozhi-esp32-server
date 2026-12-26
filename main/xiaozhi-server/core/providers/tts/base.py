@@ -452,6 +452,7 @@ class TTSProviderBase(ABC):
         # 需要上报的文本和音频列表
         enqueue_text = None
         enqueue_audio = []
+        report_turn = None
         while not self.conn.stop_event.is_set():
             text = None
             try:
@@ -465,17 +466,27 @@ class TTSProviderBase(ABC):
                 except queue.Empty:
                     if self.conn.stop_event.is_set():
                         break
+                    # 打断可能直接清空待播队列，旧轮不一定还会收到 LAST。
+                    if (enqueue_text is not None or enqueue_audio) and (
+                        self.conn.client_abort or report_turn != self.conn.sentence_id
+                    ):
+                        enqueue_text, enqueue_audio = None, []
+                        report_turn = None
                     continue
 
                 if self.conn.client_abort:
                     logger.bind(tag=TAG).debug("收到打断信号，跳过当前音频数据")
                     enqueue_text, enqueue_audio = None, []
+                    report_turn = None
                     continue
 
-                if sentence_id is not None and sentence_id != self.conn.sentence_id:
-                    # 丢弃旧轮残留时同步清理上报缓冲，防止混入下一轮上报
-                    enqueue_text, enqueue_audio = None, []
+                current_turn = self.conn.sentence_id
+                if sentence_id is not None and sentence_id != current_turn:
+                    # 迟到的旧帧不能清掉新轮已收集的文本和音频。
                     continue
+                if report_turn != current_turn:
+                    enqueue_text, enqueue_audio = None, []
+                    report_turn = current_turn
 
                 # 收到下一个文本开始或会话结束时进行上报
                 if sentence_type is not SentenceType.MIDDLE:
@@ -495,8 +506,14 @@ class TTSProviderBase(ABC):
                         enqueue_audio = []
                         enqueue_text = text
 
-                # 收集上报音频数据
-                if isinstance(audio_datas, bytes):
+                # 仅音频历史模式需要持有已下发的音频，文本上报不受影响。
+                if (
+                    isinstance(audio_datas, bytes)
+                    and self.conn.read_config_from_api
+                    and not self.conn.need_bind
+                    and self.conn.report_tts_enable
+                    and self.conn.chat_history_conf == 2
+                ):
                     enqueue_audio.append(audio_datas)
 
                 # 发送音频
