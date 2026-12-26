@@ -13,6 +13,7 @@
                   v-model="searchKeyword"
                   class="search-input"
                   @keyup.enter.native="handleSearch"
+                  @clear="handleSearch"
                   clearable
                 />
                 <CustomButton icon="el-icon-search" type="confirm" size="small" @click="handleSearch">
@@ -22,7 +23,7 @@
             </div>
             <CustomTable
               ref="paramsTable"
-              :data="filteredParamsList"
+              :data="paramsList"
               :columns="tableColumns"
               :loading="loading"
               :show-selection="true"
@@ -109,6 +110,8 @@ export default {
   data() {
     return {
       searchKeyword: "",
+      activeFileName: "",
+      listRequestId: 0,
       paramsList: [],
       selectedRows: new Set(),
       currentPage: 1,
@@ -123,25 +126,15 @@ export default {
     };
   },
   computed: {
-    filteredParamsList() {
-      if (!this.searchKeyword) {
-        return this.paramsList;
-      }
-      const keyword = this.searchKeyword.toLowerCase();
-      return this.paramsList.filter(row =>
-        (row.fileName || '').toLowerCase().includes(keyword)
-      );
-    },
-
     hasAnySelected() {
       return this.selectedRows.size > 0;
     },
 
     allSelected() {
-      if (this.filteredParamsList.length === 0) {
+      if (this.paramsList.length === 0) {
         return false;
       }
-      return this.filteredParamsList.every(row => this.selectedRows.has(row.id));
+      return this.paramsList.every(row => this.selectedRows.has(row.id));
     }
   },
   created() {
@@ -192,7 +185,9 @@ export default {
     },
 
     handleSearch() {
+      this.activeFileName = this.searchKeyword.trim();
       this.currentPage = 1;
+      this.fetchFileList();
     },
 
     handlePageSizeChange(val) {
@@ -220,20 +215,20 @@ export default {
 
     handleSelectAll() {
       if (this.allSelected) {
-        this.filteredParamsList.forEach(row => {
+        this.paramsList.forEach(row => {
           this.$set(row, 'selected', false);
         });
         this.selectedRows = new Set();
       } else {
-        this.filteredParamsList.forEach(row => {
+        this.paramsList.forEach(row => {
           this.$set(row, 'selected', true);
         });
-        this.selectedRows = new Set(this.filteredParamsList.map(row => row.id));
+        this.selectedRows = new Set(this.paramsList.map(row => row.id));
       }
     },
 
     handleBatchDelete() {
-      const ids = Array.from(this.filteredParamsList)
+      const ids = Array.from(this.paramsList)
         .filter(row => row.selected)
         .map(row => row.id);
 
@@ -268,11 +263,14 @@ export default {
     },
 
     fetchFileList() {
+      const requestId = ++this.listRequestId;
       this.loading = true;
       Api.correctWord.getFileList({
         page: this.currentPage,
-        pageSize: this.pageSize
+        pageSize: this.pageSize,
+        fileName: this.activeFileName
       }, ({ data }) => {
+        if (requestId !== this.listRequestId) return;
         this.loading = false;
         if (data.code === 0) {
           this.paramsList = (data.data.list || []).map(row => ({

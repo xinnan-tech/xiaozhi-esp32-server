@@ -126,8 +126,12 @@ public class CorrectWordFileServiceImpl extends BaseServiceImpl<CorrectWordFileD
         Long userId = SecurityUser.getUserId();
         IPage<CorrectWordFileEntity> page = getPage(params, "created_at", false);
         LambdaQueryWrapper<CorrectWordFileEntity> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(CorrectWordFileEntity::getCreator, userId)
-                .orderByDesc(CorrectWordFileEntity::getCreatedAt);
+        wrapper.eq(CorrectWordFileEntity::getCreator, userId);
+        if (params.get("fileName") instanceof String fileName && !fileName.isBlank()) {
+            // 按文件名片段匹配，文件名中的 % 和 _ 不是通配符。
+            wrapper.apply("LOCATE({0}, file_name) > 0", fileName.strip());
+        }
+        wrapper.orderByDesc(CorrectWordFileEntity::getCreatedAt);
         correctWordFileDao.selectPage(page, wrapper);
         List<CorrectWordFileVO> voList = toVOList(page.getRecords());
         return new PageData<>(voList, page.getTotal());
