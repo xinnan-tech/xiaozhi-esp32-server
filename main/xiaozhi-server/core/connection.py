@@ -9,6 +9,7 @@ import queue
 import asyncio
 import concurrent.futures
 import threading
+from functools import partial
 import traceback
 import subprocess
 import websockets
@@ -29,6 +30,7 @@ from core.utils.modules_initialize import (
     initialize_asr,
 )
 from core.handle.reportHandle import report, enqueue_tool_report
+from core.utils.llm_progress import watch_stream
 from core.utils.report_queue import ReportQueue
 from core.providers.tts.default import DefaultTTS
 from concurrent.futures import ThreadPoolExecutor
@@ -131,6 +133,7 @@ class ConnectionHandler:
         self.loop = None  # 在 handle_connection 中获取运行中的事件循环
         self.stop_event = threading.Event()
         self.executor = ThreadPoolExecutor(max_workers=5)
+        self._llm_reader_slots = threading.BoundedSemaphore(2)
 
         # 添加上报线程池
         self.report_queue = ReportQueue()
@@ -1310,28 +1313,24 @@ class ConnectionHandler:
                 self.system_introduced_speakers.add(cs)
                 speaker_for_system = cs
 
-            cancel_kwargs = (
-                {"cancel_check": lambda: self._turn_cancelled(current_sentence_id)}
-                if getattr(self.llm, "supports_cancel_check", False) else {}
+            supports_cancel = getattr(self.llm, "supports_cancel_check", False)
+            messages = self.dialogue.get_llm_dialogue_with_memory(
+                memory_str, self.config.get("voiceprint", {}), speaker_for_system
             )
             if self.intent_type == "function_call" and functions is not None:
-                # 使用支持functions的streaming接口
-                llm_responses = self.llm.response_with_functions(
-                    self.session_id,
-                    self.dialogue.get_llm_dialogue_with_memory(
-                        memory_str, self.config.get("voiceprint", {}), speaker_for_system
-                    ),
-                    functions=functions,
-                    **cancel_kwargs,
+                request = partial(
+                    self.llm.response_with_functions, self.session_id, messages, functions=functions
                 )
             else:
-                llm_responses = self.llm.response(
-                    self.session_id,
-                    self.dialogue.get_llm_dialogue_with_memory(
-                        memory_str, self.config.get("voiceprint", {}), speaker_for_system
-                    ),
-                    **cancel_kwargs,
-                )
+                request = partial(self.llm.response, self.session_id, messages)
+
+            def open_stream(cancelled):
+                return request(cancel_check=cancelled) if supports_cancel else request()
+
+            llm_responses = watch_stream(
+                open_stream, self.config, getattr(self, "_llm_reader_slots", None),
+                lambda: self._turn_cancelled(current_sentence_id),
+            )
         except Exception as e:
             if self._turn_cancelled(current_sentence_id):
                 return True
