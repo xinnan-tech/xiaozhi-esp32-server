@@ -309,7 +309,11 @@ async def send_tts_message(conn: "ConnectionHandler", state, text=None, sentence
                 "stop_tts_notify_voice", "config/assets/tts_notify.mp3"
             )
             audios = await audio_to_conn_data(conn, stop_tts_notify_voice)
+            if current_sentence_id != conn.sentence_id or conn.client_abort:
+                return
             await sendAudio(conn, audios)
+            if current_sentence_id != conn.sentence_id or conn.client_abort:
+                return
         # 等待所有音频包发送完成
         await _wait_for_audio_completion(conn)
 
