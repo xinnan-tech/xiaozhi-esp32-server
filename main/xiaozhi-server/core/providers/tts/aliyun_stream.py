@@ -46,8 +46,8 @@ class TTSProvider(TTSProviderBase):
             self.voice = config.get("voice", "longxiaochun")  # CosyVoice默认音色
 
         # 音频参数配置
-        volume = config.get("volume", "50")
-        self.volume = int(volume) if volume else 50
+        volume = config.get("volume")
+        self.volume = int(volume) if volume not in (None, "") else 50
 
         speech_rate = config.get("speech_rate", "0")
         self.speech_rate = int(speech_rate) if speech_rate else 0
