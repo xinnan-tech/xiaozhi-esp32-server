@@ -28,7 +28,10 @@ export default {
         const queryParams = new URLSearchParams({
             page: params.page,
             limit: params.pageSize
-        }).toString();
+        });
+        if (params.fileName) {
+            queryParams.set('fileName', params.fileName);
+        }
 
         RequestService.sendRequest()
             .url(`${getServiceUrl()}/correct-word/file/list?${queryParams}`)

@@ -1,10 +1,13 @@
 package xiaozhi.modules.correctword.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -12,13 +15,17 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 
@@ -30,6 +37,7 @@ import xiaozhi.modules.correctword.entity.CorrectWordFileEntity;
 import xiaozhi.modules.correctword.entity.CorrectWordItemEntity;
 import xiaozhi.modules.correctword.vo.CorrectWordFileVO;
 import xiaozhi.modules.correctword.vo.CorrectWordSimpleVO;
+import xiaozhi.modules.security.user.SecurityUser;
 
 class CorrectWordFileServiceImplTest {
 
@@ -54,6 +62,41 @@ class CorrectWordFileServiceImplTest {
         TableInfoHelper.initTableInfo(
                 new MapperBuilderAssistant(new MybatisConfiguration(), ""),
                 CorrectWordFileEntity.class);
+    }
+
+    @Test
+    void listFiles_filters_by_creator_and_literal_file_name_before_paging() {
+        Map<String, Object> params = new HashMap<>();
+        params.put("page", "2");
+        params.put("limit", "10");
+        params.put("fileName", "  折扣_50%  ");
+
+        try (var user = mockStatic(SecurityUser.class)) {
+            user.when(SecurityUser::getUserId).thenReturn(42L);
+            service.listFiles(params);
+        }
+
+        ArgumentCaptor<LambdaQueryWrapper<CorrectWordFileEntity>> query = ArgumentCaptor.captor();
+        verify(fileDao).selectPage(any(), query.capture());
+        String sql = query.getValue().getSqlSegment();
+        assertTrue(sql.contains("creator ="));
+        assertTrue(sql.contains("LOCATE("));
+        assertTrue(sql.contains("file_name"));
+        assertTrue(query.getValue().getParamNameValuePairs().containsValue(42L));
+        assertTrue(query.getValue().getParamNameValuePairs().containsValue("折扣_50%"));
+    }
+
+    @Test
+    void listFiles_ignores_blank_file_name() {
+        Map<String, Object> params = new HashMap<>();
+        params.put("fileName", "  ");
+        service.listFiles(params);
+
+        ArgumentCaptor<LambdaQueryWrapper<CorrectWordFileEntity>> query = ArgumentCaptor.captor();
+        verify(fileDao).selectPage(any(), query.capture());
+        String sql = query.getValue().getSqlSegment();
+        assertTrue(sql.contains("creator ="));
+        assertFalse(sql.contains("file_name"));
     }
 
     @Test

@@ -18,16 +18,19 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.WebUtils;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.Parameters;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import xiaozhi.common.constant.Constant;
 import xiaozhi.common.page.PageData;
 import xiaozhi.common.utils.Result;
+import xiaozhi.common.xss.XssHttpServletRequestWrapper;
 import xiaozhi.modules.correctword.dto.CorrectWordFileCreateDTO;
 import xiaozhi.modules.correctword.service.CorrectWordFileService;
 import xiaozhi.modules.correctword.vo.CorrectWordFileVO;
@@ -62,9 +65,15 @@ public class CorrectWordController {
     @Parameters({
             @Parameter(name = Constant.PAGE, description = "当前页码，从1开始", required = true),
             @Parameter(name = Constant.LIMIT, description = "每页显示记录数", required = true),
+            @Parameter(name = "fileName", description = "文件名关键字"),
     })
     public Result<PageData<CorrectWordFileVO>> listFiles(
-            @Parameter(hidden = true) @RequestParam Map<String, Object> params) {
+            @Parameter(hidden = true) @RequestParam Map<String, Object> params, HttpServletRequest request) {
+        // 查询参数经过 XSS 过滤后，文件名中的 & 会变成 &amp;。只还原用于匹配的这个字符。
+        if (params.get("fileName") instanceof String fileName
+                && WebUtils.getNativeRequest(request, XssHttpServletRequestWrapper.class) != null) {
+            params.put("fileName", fileName.replace("&amp;", "&"));
+        }
         PageData<CorrectWordFileVO> page = correctWordFileService.listFiles(params);
         return new Result<PageData<CorrectWordFileVO>>().ok(page);
     }
