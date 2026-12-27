@@ -773,7 +773,9 @@ class TTSProviderBase(ABC):
 
             i += 1
 
-        return result, pending
+        # 调用方按列表逐项发送。只合并当前分片已确定的文字，不等待下个分片。
+        confirmed = "".join(result)
+        return ([confirmed] if confirmed else []), pending
 
     def reset_stream_state(self):
         """重置流式处理状态，用于会话开始时清理残留状态"""
