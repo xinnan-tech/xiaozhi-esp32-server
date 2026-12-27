@@ -82,6 +82,7 @@ class TTSProviderBase(ABC):
         self._pending_prefix = ""
         self.tts_text_buff = []
         self.punctuations = (
+            ".",
             "。",
             "？",
             "?",
@@ -92,6 +93,7 @@ class TTSProviderBase(ABC):
             "：",
         )
         self.first_sentence_punctuations = (
+            ".",
             "，",
             "~",
             "、",
@@ -548,6 +550,26 @@ class TTSProviderBase(ABC):
     # 数字内部的分隔符不是句末：1,280 / 1，280 的逗号，15：30 的冒号。
     _NUMERIC_COMMAS = frozenset(",，")
     _NUMERIC_COLONS = frozenset("：")
+    # 常见称谓、缩写和姓名首字母（含 e.g.、U.S. 的最后一个字母）。
+    _ABBREVIATION = re.compile(
+        r"\b(?:[a-z]|mr|mrs|ms|dr|prof|sr|jr|st|vs|etc|no|fig|inc|ltd|rev|gen|capt|mt)$",
+        re.IGNORECASE | re.ASCII,
+    )
+
+    @classmethod
+    def _is_valid_break(cls, text: str, index: int) -> bool:
+        """仅检查已命中候选标点的位置。"""
+        if text[index] != ".":
+            return not cls._is_numeric_separator(text, index)
+        # 等待下一个字符，避免把跨分片的小数、域名、版本号或省略号切开。
+        if not index or index + 1 >= len(text) or text[index - 1] == ".":
+            return False
+        if not (text[index + 1].isspace() or text[index + 1] in cls._CLOSERS):
+            return False
+        if text[index - 1].isdigit() and text[:index].strip().isdigit():
+            return False  # 列表序号，例如 "1. Open the file"
+        # 只回看短缩写，不为每个句点复制整个前缀。
+        return not cls._ABBREVIATION.search(text, max(0, index - 8), index)
 
     @classmethod
     def _is_numeric_separator(cls, text: str, index: int) -> bool:
@@ -577,7 +599,7 @@ class TTSProviderBase(ABC):
         candidates = [pos] + [
             i
             for i, ch in enumerate(text)
-            if i > pos and ch in punctuations and not cls._is_numeric_separator(text, i)
+            if i > pos and ch in punctuations and cls._is_valid_break(text, i)
         ]
         for candidate in candidates:
             end = candidate + 1
@@ -623,9 +645,7 @@ class TTSProviderBase(ABC):
         # 取最早的合法句末作为切分点
         first_punct_pos = -1
         for i, ch in enumerate(current_text):
-            if ch in punctuations_to_use and not self._is_numeric_separator(
-                current_text, i
-            ):
+            if ch in punctuations_to_use and self._is_valid_break(current_text, i):
                 first_punct_pos = i
                 break
 
