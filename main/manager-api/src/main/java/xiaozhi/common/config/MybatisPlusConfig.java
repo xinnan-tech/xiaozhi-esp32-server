@@ -9,6 +9,7 @@ import com.baomidou.mybatisplus.extension.plugins.inner.OptimisticLockerInnerInt
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 
 import xiaozhi.common.interceptor.DataFilterInterceptor;
+import xiaozhi.common.interceptor.PaginationOrderInterceptor;
 
 /**
  * mybatis-plus配置
@@ -23,6 +24,8 @@ public class MybatisPlusConfig {
         MybatisPlusInterceptor mybatisPlusInterceptor = new MybatisPlusInterceptor();
         // 数据权限
         mybatisPlusInterceptor.addInnerInterceptor(new DataFilterInterceptor());
+        // 分页排序字段校验
+        mybatisPlusInterceptor.addInnerInterceptor(new PaginationOrderInterceptor());
         // 分页插件
         mybatisPlusInterceptor.addInnerInterceptor(new PaginationInnerInterceptor());
         // 乐观锁

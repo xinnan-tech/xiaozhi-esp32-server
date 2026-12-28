@@ -218,130 +218,84 @@ Websocket接口地址: wss://2662r3426b.vicp.fun/xiaozhi/v1/
 > 💡 提示：测试模型速度时，只会测试配置了密钥的模型。
 
 ---
-## 功能清单 ✨
-### 已实现 ✅
-![请参考-全模块安装架构图](docs/images/deploy2.png)
-| 功能模块 | 描述 |
-|:---:|:---|
-| 核心架构 | 基于[MQTT+UDP网关](https://github.com/xinnan-tech/xiaozhi-esp32-server/blob/main/docs/mqtt-gateway-integration.md)、WebSocket、HTTP服务器，提供完整的控制台管理和认证系统 |
-| 语音交互 | 支持流式ASR(语音识别)、流式TTS(语音合成)、VAD(语音活动检测)，支持多语言识别和语音处理 |
-| 声纹识别 | 支持多用户声纹注册、管理和识别，与ASR并行处理，实时识别说话人身份并传递给LLM进行个性化回应 |
-| 智能对话 | 支持多种LLM(大语言模型)，实现智能对话 |
-| 视觉感知 | 支持多种VLLM(视觉大模型)，实现多模态交互 |
-| 意图识别 | 支持外挂的大模型意图识别、大模型自主函数调用，提供插件化意图处理机制 |
-| 记忆系统 | 支持本地短期记忆、mem0ai接口记忆、PowerMem智能记忆，具备记忆总结功能 |
-| 知识库 | 支持RAGFlow知识库，让大模型判断需要调度知识库后再回答 |
-| 工具调用 | 支持客户端IOT协议、客户端MCP协议、服务端MCP协议、MCP接入点协议、自定义工具函数 |
-| 指令下发 | 依托MQTT协议，支持从智控台将MCP指令下发到ESP32设备 |
-| 管理后台 | 提供Web管理界面，支持用户管理、系统配置和设备管理；界面支持中文简体、中文繁体、英文、德语、越南语、巴西葡萄牙语显示 |
-| 测试工具 | 提供模型响应性能测试工具和音频交互测试工具 |
-| 部署支持 | 支持Docker部署和本地部署，提供完整的配置文件管理 |
-| 插件系统 | 支持功能插件扩展、自定义插件开发；新增插件文件在下次设备连接时自动加载，改动已加载插件的代码需重启服务 |
-
-### 正在开发 🚧
-
-想了解具体开发计划进度，[请点击这里](https://github.com/users/xinnan-tech/projects/3)。常见问题及相关教程，可参考[这个链接](./docs/FAQ.md)
-
-如果你是一名软件开发者，这里有一份[《致开发者的公开信》](docs/contributor_open_letter.md)，欢迎加入！
+## 数据流向图 🔀
+![数据流向图](docs/images/deploy2.png)
 
 ---
 
 ## 产品生态 👬
-小智是一个生态，当你使用这个产品时，也可以看看其他在这个生态圈的[优秀项目](https://github.com/78/xiaozhi-esp32/blob/main/README_zh.md#%E7%9B%B8%E5%85%B3%E5%BC%80%E6%BA%90%E9%A1%B9%E7%9B%AE)
+
+小智是一个生态，当你使用这个产品时，也可以看看其他在这个生态圈的[优秀项目](https://github.com/78/xiaozhi-esp32/blob/main/README_zh.md#%E7%9B%B8%E5%85%B3%E5%BC%80%E6%BA%90%E9%A1%B9%E7%9B%AE)，下列是一些本项目常用组件/项目，可选择搭配使用。
+
+<table>
+  <thead>
+    <tr>
+      <th align="center">类别</th>
+      <th>项目</th>
+      <th>用途</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center" rowspan="4">终端入口</td>
+      <td><a href="https://github.com/78/xiaozhi-esp32">78/xiaozhi-esp32</a></td>
+      <td>小智 ESP32 设备固件，本项目为其提供后端服务</td>
+    </tr>
+    <tr>
+      <td><a href="https://github.com/huangjunsen0406/py-xiaozhi">huangjunsen0406/py-xiaozhi</a></td>
+      <td>基于 Python 的跨平台多模态客户端，支持 Windows、macOS、Linux 和 ARM 嵌入式设备</td>
+    </tr>
+    <tr>
+      <td><a href="https://github.com/xinnan-tech/xiaozhi-mobile">xiaozhi-mobile</a></td>
+      <td>手机上的语音对话客户端，支持 Android、iOS、鸿蒙，需配合本项目部署</td>
+    </tr>
+    <tr>
+      <td><a href="https://github.com/xinnan-tech/xiaozhi-digital-human">xiaozhi-digital-human</a></td>
+      <td>数字人客户端，装在一台 Linux 盒子里即可自动唤醒和对话</td>
+    </tr>
+    <tr>
+      <td align="center">接入网关</td>
+      <td><a href="https://github.com/xinnan-tech/xiaozhi-mqtt-gateway">xiaozhi-mqtt-gateway</a></td>
+      <td>MQTT+UDP 接入网关，支持后端 WebSocket 程序动态负载均衡</td>
+    </tr>
+    <tr>
+      <td align="center" rowspan="4">能力扩展</td>
+      <td><a href="https://github.com/xinnan-tech/mcp-endpoint-server">mcp-endpoint-server</a></td>
+      <td>MCP 接入点服务器，用于注册自定义 MCP 服务，拓展本项目的工具调用</td>
+    </tr>
+    <tr>
+      <td><a href="https://github.com/xinnan-tech/voiceprint-api">voiceprint-api</a></td>
+      <td>基于 3D-Speaker 的声纹识别服务，用于识别设备前的说话人</td>
+    </tr>
+    <tr>
+      <td><a href="https://github.com/xinnan-tech/xiaozhi-AutoGLM-mcp">xiaozhi-AutoGLM-mcp</a></td>
+      <td>基于 Open-AutoGLM 的 MCP 服务，让小智语音操控安卓手机</td>
+    </tr>
+    <tr>
+      <td><a href="https://github.com/xinnan-tech/xiaozhi-action-web">xiaozhi-action-web</a></td>
+      <td>展厅场景的网页交互，把语音指令转成前端页面操作</td>
+    </tr>
+  </tbody>
+</table>
 
 ---
 
-## 本项目支持的平台/组件列表 📋
-### LLM 语言模型
+## 组件列表 📋
 
-| 使用方式 | 支持平台 | 免费平台 |
-|:---:|:---:|:---:|
-| OpenAI 接口调用 | 阿里百炼、火山引擎、DeepSeek、智谱、Gemini、科大讯飞、LM Studio | 智谱、Gemini |
-| ollama 接口调用 | Ollama | - |
-| dify 接口调用 | Dify | - |
-| fastgpt 接口调用 | Fastgpt | - |
-| coze 接口调用 | Coze | - |
-| xinference 接口调用 | Xinference | - |
-| homeassistant 接口调用 | HomeAssistant | - |
+| 组件 / 功能 | 功能说明 | 支持的平台 | 免费平台 |
+|:---|:---|:---|:---|
+| LLM 语言模型 | 智能对话 | OpenAI 接口：阿里百炼、火山引擎、DeepSeek、智谱、科大讯飞、LM Studio<br>其他接口：阿里百炼应用、Gemini、Ollama、Dify、FastGPT、Coze、Xinference、HomeAssistant | 智谱、Gemini、科大讯飞 |
+| VLLM 视觉模型 | 多模态交互 | OpenAI 接口：阿里百炼、智谱ChatGLMVLLM、科大讯飞 | 智谱ChatGLMVLLM |
+| TTS 语音合成 | 流式语音合成 | 接口调用：EdgeTTS、科大讯飞、火山引擎、腾讯云、阿里云及百炼、CosyVoiceSiliconflow、TTS302AI、CozeCnTTS、CustomTTS、OpenAITTS、MinimaxTTS<br>本地服务：FishSpeech、GPT_SOVITS_V2、GPT_SOVITS_V3、IndexStreamTTS、PaddleSpeechTTS | EdgeTTS、CosyVoiceSiliconflow(部分)、IndexStreamTTS、PaddleSpeechTTS、FishSpeech、GPT_SOVITS_V2、GPT_SOVITS_V3 |
+| VAD 语音活动检测 | 检测人声起止，区分说话与静音 | SileroVAD | SileroVAD |
+| ASR 语音识别 | 流式语音识别，支持多语言识别和语音处理 | 本地使用：FunASR、SherpaASR、SherpaParaformerASR、VoskASR<br>接口调用：FunASRServer、火山引擎、科大讯飞、腾讯云、阿里云及百炼、百度云、OpenAI ASR、GroqASR、Qwen3ASRFlash | FunASR、SherpaASR、SherpaParaformerASR、VoskASR、FunASRServer |
+| Voiceprint 声纹识别 | 多用户声纹注册、管理和识别；与ASR并行处理，实时识别说话人身份并传递给LLM进行个性化回应 | voiceprint-api（基于 3D-Speaker） | voiceprint-api |
+| Memory 记忆存储 | 具备记忆总结功能 | mem0ai（接口调用，1000次/月额度）、[powermem](./docs/powermem-integration.md)（本地总结，OceanBase开源，支持智能检索）、mem_local_short（本地总结）、nomem（无记忆模式）、mem_report_only（只上报聊天记录，不做记忆总结，仅智控台模式） | mem_local_short、nomem、mem_report_only |
+| Intent 意图识别 | 外挂的大模型意图识别、大模型自主函数调用，提供插件化意图处理机制 | intent_llm（通过大模型识别意图，通用性强）、function_call（通过大模型函数调用完成意图，速度快，效果好）、nointent（不进行意图识别，直接返回对话结果） | 选用的LLM免费即免费 |
+| RAG 检索增强生成 | 让大模型判断需要调度知识库后再回答，提供更准确的对话回复 | ragflow（根据切片、分词消耗的token收费） | 选用的LLM和向量模型免费即免费 |
+| Tool Call 工具调用 | 拓展设备与服务端的工具能力 | 客户端IOT协议、客户端MCP协议、服务端MCP协议、MCP接入点协议、自定义工具函数 | 选用的LLM免费即免费 |
 
-实际上，任何支持 OpenAI 接口调用的 LLM 均可接入使用。
-
----
-
-### VLLM 视觉模型
-
-| 使用方式 | 支持平台 | 免费平台 |
-|:---:|:---:|:---:|
-| OpenAI 接口调用 | 阿里百炼、智谱ChatGLMVLLM、科大讯飞 | 智谱ChatGLMVLLM |
-
-实际上，任何支持 OpenAI 接口调用的 VLLM 均可接入使用。
-
----
-
-### TTS 语音合成
-
-| 使用方式 | 支持平台 | 免费平台 |
-|:---:|:---:|:---:|
-| 接口调用 | EdgeTTS、科大讯飞、火山引擎、腾讯云、阿里云及百炼、CosyVoiceSiliconflow、TTS302AI、CozeCnTTS、CustomTTS、OpenAITTS、MinimaxTTS | EdgeTTS、CosyVoiceSiliconflow(部分) |
-| 本地服务 | FishSpeech、GPT_SOVITS_V2、GPT_SOVITS_V3、IndexStreamTTS、PaddleSpeechTTS | IndexStreamTTS、PaddleSpeechTTS、FishSpeech、GPT_SOVITS_V2、GPT_SOVITS_V3 |
-
----
-
-### VAD 语音活动检测
-
-| 类型  |   平台名称    | 使用方式 | 收费模式 | 备注 |
-|:---:|:---------:|:----:|:----:|:--:|
-| VAD | SileroVAD | 本地使用 |  免费  |    |
-
----
-
-### ASR 语音识别
-
-| 使用方式 | 支持平台 | 免费平台 |
-|:---:|:---:|:---:|
-| 本地使用 | FunASR、SherpaASR、SherpaParaformerASR、VoskASR | FunASR、SherpaASR、SherpaParaformerASR、VoskASR |
-| 接口调用 | FunASRServer、火山引擎、科大讯飞、腾讯云、阿里云及百炼、百度云、OpenAI ASR、GroqASR、Qwen3ASRFlash | FunASRServer |
-
----
-
-### Voiceprint 声纹识别
-
-| 使用方式 | 支持平台 | 免费平台 |
-|:---:|:---:|:---:|
-| 接口调用 | 声纹识别服务（voiceprint-api） | - |
-
-声纹识别需要单独部署 [voiceprint-api](https://github.com/xinnan-tech/voiceprint-api) 服务（基于 3D-Speaker），并依赖 MySQL，详见[声纹识别启用指南](./docs/voiceprint-integration.md)
-
----
-
-### Memory 记忆存储
-
-|   类型   |      平台名称       | 使用方式 |   收费模式    | 备注 |
-|:------:|:---------------:|:----:|:---------:|:--:|
-| Memory |     mem0ai      | 接口调用 | 1000次/月额度 |    |
-| Memory |     [powermem](./docs/powermem-integration.md)    | 本地总结 | 取决于LLM和DB |  OceanBase开源，支持智能检索  |
-| Memory | mem_local_short | 本地总结 |    免费     |    |
-| Memory |     nomem       | 无记忆模式 |    免费     |    |
-| Memory | mem_report_only | 仅上报 |    免费     | 只上报聊天记录，不做记忆总结 |
-
----
-
-### Intent 意图识别
-
-|   类型   |     平台名称      | 使用方式 |  收费模式   |          备注           |
-|:------:|:-------------:|:----:|:-------:|:---------------------:|
-| Intent |  intent_llm   | 接口调用 | 根据LLM收费 |    通过大模型识别意图，通用性强     |
-| Intent | function_call | 接口调用 | 根据LLM收费 | 通过大模型函数调用完成意图，速度快，效果好 |
-| Intent |    nointent   | 无意图模式 |    免费     |    不进行意图识别，直接返回对话结果     |
-
----
-
-### Rag 检索增强生成
-
-|   类型   |     平台名称      | 使用方式 |  收费模式   |          备注           |
-|:------:|:-------------:|:----:|:-------:|:---------------------:|
-| Rag |  ragflow   | 接口调用 | 根据切片、分词消耗的token收费 |    借助RagFlow的检索增强生成功能，提供更准确的对话回复     |
-
+实际上，任何支持 OpenAI 接口调用的 LLM / VLLM 均可接入使用。
 ---
 
 ## 鸣谢 🙏
@@ -355,6 +309,14 @@ Websocket接口地址: wss://2662r3426b.vicp.fun/xiaozhi/v1/
 | <img src="./docs/images/logo_huiyuan.png" width="160"> | [汇远设计](http://ui.kwd988.net/) | 感谢[汇远设计](http://ui.kwd988.net/)为本项目提供专业视觉解决方案，用其服务超千家企业的设计实战经验，赋能本项目产品用户体验 |
 | <img src="./docs/images/logo_qinren.png" width="160"> | [西安勤人信息科技](https://www.029app.com/) | 感谢[西安勤人信息科技](https://www.029app.com/)深化本项目视觉体系，确保整体设计风格在多场景应用中的一致性和扩展性 |
 | <img src="./docs/images/logo_contributors.png" width="160"> | [代码贡献者](https://github.com/xinnan-tech/xiaozhi-esp32-server/graphs/contributors) | 感谢[所有代码贡献者](https://github.com/xinnan-tech/xiaozhi-esp32-server/graphs/contributors)贡献者，你们的付出让项目更加健壮和强大。 |
+
+---
+
+## 贡献指南 🤝
+
+如果你是一名软件开发者，这里有一份[《致开发者的公开信》](docs/contributor_open_letter.md)，欢迎加入！
+
+---
 
 
 <a href="https://www.star-history.com/?repos=xinnan-tech%2Fxiaozhi-esp32-server&type=date&legend=top-left">
