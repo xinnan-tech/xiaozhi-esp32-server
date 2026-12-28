@@ -34,7 +34,7 @@ class DeviceTimeSerializationTest {
         entity.setLastConnectedAt(Date.from(connectedAt));
 
         DeviceServiceImpl deviceService = serviceReturning(entity);
-        UserShowDeviceListVO device = deviceService.getUserDeviceList(1L, "agent-id").getFirst();
+        UserShowDeviceListVO device = deviceService.getUserDeviceList(1L, "agent-id").get(0);
 
         ObjectMapper objectMapper = new WebMvcConfig().jackson2HttpMessageConverter().getObjectMapper();
         JsonNode payload = objectMapper.valueToTree(device);
@@ -66,7 +66,7 @@ class DeviceTimeSerializationTest {
         DeviceEntity entity = new DeviceEntity();
         DeviceServiceImpl deviceService = serviceReturning(entity);
 
-        UserShowDeviceListVO device = deviceService.getUserDeviceList(1L, "agent-id").getFirst();
+        UserShowDeviceListVO device = deviceService.getUserDeviceList(1L, "agent-id").get(0);
         ObjectMapper objectMapper = new WebMvcConfig().jackson2HttpMessageConverter().getObjectMapper();
         JsonNode payload = objectMapper.valueToTree(device);
 
@@ -84,7 +84,7 @@ class DeviceTimeSerializationTest {
         entity.setAutoUpdate(autoUpdate);
         DeviceServiceImpl deviceService = serviceReturning(entity);
 
-        UserShowDeviceListVO device = deviceService.getUserDeviceList(1L, "agent-id").getFirst();
+        UserShowDeviceListVO device = deviceService.getUserDeviceList(1L, "agent-id").get(0);
         ObjectMapper objectMapper = new WebMvcConfig().jackson2HttpMessageConverter().getObjectMapper();
         JsonNode payload = objectMapper.valueToTree(device);
 

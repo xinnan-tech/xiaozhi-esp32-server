@@ -7,7 +7,7 @@ manager-api 该项目基于SpringBoot框架开发。
 开发使用代码编辑器，导入项目时，选择`manager-api`文件夹作为项目目录
 
 # 开发环境
-JDK 21
+JDK 17
 Maven 3.8+
 MySQL 8.0+
 Redis 5.0+
