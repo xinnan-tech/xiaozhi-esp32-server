@@ -110,7 +110,8 @@ def test_last_table_row_without_newline_is_read_like_the_others():
     assert cleaned == MarkdownCleaner.clean_markdown(table + "\n")
 
 
-def test_single_line_with_a_pipe_is_not_a_table():
-    # 流式 TTS 按片段清理，片段里可能只有半行
+def test_last_line_without_newline_is_kept_outside_a_table():
+    # 流式 TTS 按片段清理，片段可能跨行，但没有分隔行
     assert MarkdownCleaner.clean_markdown("茶 | 咖啡") == "茶 | 咖啡"
-    assert MarkdownCleaner.clean_markdown("| 茶") == "| 茶"
+    assert MarkdownCleaner.clean_markdown(" |\n| 咖啡") == "| 咖啡"
+    assert MarkdownCleaner.clean_markdown("选 A | B\n或 C | D").endswith("或 C | D")
