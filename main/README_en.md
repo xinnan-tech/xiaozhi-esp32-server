@@ -151,7 +151,7 @@ The `manager-api` component is a backend server built using Java and the Spring 
     *   Manage persistent data (users, devices, AI configurations, voice timbres, OTA firmware).
 
 *   **Core Technologies:**
-    *   **Java 21 & Spring Boot 3:** Core language and framework.
+    *   **Java 17 & Spring Boot 3:** Core language and framework.
     *   **Spring MVC:** For building REST controllers.
     *   **MyBatis-Plus:** ORM for database interaction with MySQL.
     *   **MySQL:** Relational database.

@@ -253,7 +253,7 @@ docker run --name xiaozhi-esp32-server-redis -d -p 6379:6379 redis
 
 ## 3.运行manager-api程序
 
-3.1 安装JDK21，设置JDK环境变量
+3.1 安装JDK17，设置JDK环境变量
 
 3.2 安装Maven，设置Maven环境变量
 
