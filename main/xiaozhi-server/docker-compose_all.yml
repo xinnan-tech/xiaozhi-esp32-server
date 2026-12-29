@@ -45,7 +45,7 @@ services:
     environment:
       - TZ=Asia/Shanghai
       - XIAOZHI_SHARED_MCP_BASE_URL=${XIAOZHI_SHARED_MCP_BASE_URL:-http://xiaozhi-esp32-server:8003}
-      - SPRING_DATASOURCE_DRUID_URL=jdbc:mysql://xiaozhi-esp32-server-db:3306/xiaozhi_esp32_server?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&nullCatalogMeansCurrent=true&connectTimeout=30000&socketTimeout=30000&autoReconnect=true&failOverReadOnly=false&maxReconnects=10
+      - SPRING_DATASOURCE_DRUID_URL=jdbc:postgresql://xiaozhi-esp32-server-db:5432/xiaozhi_esp32_server?stringtype=unspecified&options=-c%20TimeZone%3DAsia%2FShanghai&connectTimeout=30&socketTimeout=30
       - SPRING_DATASOURCE_DRUID_USERNAME=root
       - SPRING_DATASOURCE_DRUID_PASSWORD=123456
       - SPRING_DATA_REDIS_HOST=xiaozhi-esp32-server-redis
@@ -54,12 +54,12 @@ services:
     volumes:
       # 配置文件目录
       - ./uploadfile:/uploadfile
-  # 数据库模块
+  # 数据库模块（PostgreSQL 16）
   xiaozhi-esp32-server-db:
-    image: mysql:latest
+    image: postgres:16
     container_name: xiaozhi-esp32-server-db
     healthcheck:
-      test: [ "CMD", "mysqladmin" ,"ping", "-h", "localhost" ]
+      test: [ "CMD-SHELL", "pg_isready -U root -d xiaozhi_esp32_server" ]
       timeout: 45s
       interval: 10s
       retries: 10
@@ -67,14 +67,15 @@ services:
     networks:
       - default
     expose:
-      - 3306
+      - 5432
     volumes:
-      - ./mysql/data:/var/lib/mysql
+      - ./postgres/data:/var/lib/postgresql/data
     environment:
       - TZ=Asia/Shanghai
-      - MYSQL_ROOT_PASSWORD=123456
-      - MYSQL_DATABASE=xiaozhi_esp32_server
-      - MYSQL_INITDB_ARGS="--character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci"
+      - POSTGRES_USER=root
+      - POSTGRES_PASSWORD=123456
+      - POSTGRES_DB=xiaozhi_esp32_server
+      - PGDATA=/var/lib/postgresql/data/pgdata
   # redis模块
   xiaozhi-esp32-server-redis:
     image: redis:8.0

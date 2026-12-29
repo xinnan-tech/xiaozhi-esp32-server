@@ -312,6 +312,8 @@ Websocket接口地址: wss://2662r3426b.vicp.fun/xiaozhi/v1/
 
 声纹识别需要单独部署 [voiceprint-api](https://github.com/xinnan-tech/voiceprint-api) 服务（基于 3D-Speaker），并依赖 MySQL，详见[声纹识别启用指南](./docs/voiceprint-integration.md)
 
+> **暂不集成**：智控台数据库已由 MySQL 切换为 PostgreSQL 16，全模块部署（`docker-compose_all.yml`）不再包含 MySQL 容器。声纹识别、RAGFlow 这类依赖 MySQL 的第三方集成暂不随全模块部署提供，仍需要的同学请自行单独准备 MySQL 实例，详见[声纹识别启用指南](./docs/voiceprint-integration.md)。
+
 ---
 
 ### Memory 记忆存储

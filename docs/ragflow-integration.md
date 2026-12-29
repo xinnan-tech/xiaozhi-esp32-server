@@ -1,5 +1,7 @@
 # ragflow 集成指南
 
+> **注意（暂不集成）**：智控台数据库已由 MySQL 切换为 PostgreSQL 16，全模块部署 `docker-compose_all.yml` 不再包含 MySQL 容器，因此本文档中“与智控台共用 mysql”的步骤已不适用。智控台内的 RAGFlow 配置入口和调用代码保持不变；如仍需使用，请自行单独部署一个 MySQL 实例给 RAGFlow（不要复用智控台的 PostgreSQL），再按第二部分配置接口。
+
 本教程主要是两部分
 
 - 一、如何部署ragflow

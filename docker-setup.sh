@@ -174,6 +174,9 @@ if check_installed; then
         done
         
         echo "所有清理操作完成"
+        # 数据库已由 MySQL 切换为 PostgreSQL 16：数据目录改为 ./postgres/data，
+        # 旧 ./mysql/data 不再被读取（本次迁移不导入 MySQL 存量数据，升级后为全新空库）
+        echo "提示：数据库已切换为 PostgreSQL 16，旧的 ./mysql/data 目录不再使用"
         
         # 备份原有配置文件
         mkdir -p /opt/xiaozhi-server/backup/

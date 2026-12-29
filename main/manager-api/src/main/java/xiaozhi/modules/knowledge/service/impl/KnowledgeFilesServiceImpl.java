@@ -45,6 +45,7 @@ import xiaozhi.modules.knowledge.rag.KnowledgeBaseAdapterFactory;
 import xiaozhi.modules.knowledge.service.KnowledgeBaseService;
 import xiaozhi.modules.knowledge.service.KnowledgeFilesService;
 import xiaozhi.modules.security.user.SecurityUser;
+import xiaozhi.common.utils.PgLike;
 
 @Service
 @Slf4j
@@ -95,7 +96,7 @@ public class KnowledgeFilesServiceImpl extends BaseServiceImpl<DocumentDao, Docu
         QueryWrapper<DocumentEntity> queryWrapper = new QueryWrapper<>();
         queryWrapper.eq("dataset_id", datasetId);
         if (StringUtils.isNotBlank(knowledgeFilesDTO.getName())) {
-            queryWrapper.like("name", knowledgeFilesDTO.getName());
+            queryWrapper.apply(PgLike.ilike("name"), PgLike.contains(knowledgeFilesDTO.getName()));
         }
         if (StringUtils.isNotBlank(knowledgeFilesDTO.getRun())) {
             queryWrapper.eq("run", knowledgeFilesDTO.getRun());

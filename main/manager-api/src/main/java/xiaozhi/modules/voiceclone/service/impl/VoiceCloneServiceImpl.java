@@ -26,6 +26,7 @@ import xiaozhi.common.exception.RenException;
 import xiaozhi.common.page.PageData;
 import xiaozhi.common.service.impl.BaseServiceImpl;
 import xiaozhi.common.utils.ConvertUtils;
+import xiaozhi.common.utils.PgLike;
 import xiaozhi.common.utils.DateUtils;
 import xiaozhi.modules.model.entity.ModelConfigEntity;
 import xiaozhi.modules.model.service.ModelConfigService;
@@ -65,7 +66,7 @@ public class VoiceCloneServiceImpl extends BaseServiceImpl<VoiceCloneDao, VoiceC
         QueryWrapper<VoiceCloneEntity> wrapper = new QueryWrapper<>();
         wrapper.eq(StringUtils.isNotBlank(userId), "user_id", userId);
         if (StringUtils.isNotBlank(name)) {
-            wrapper.and(w -> w.like("name", name)
+            wrapper.and(w -> w.apply(PgLike.ilike("name"), PgLike.contains(name))
                     .or().eq("voice_id", name));
         }
         return wrapper;

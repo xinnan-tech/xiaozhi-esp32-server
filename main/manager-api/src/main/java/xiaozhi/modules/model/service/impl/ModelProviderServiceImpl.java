@@ -22,6 +22,7 @@ import xiaozhi.common.page.PageData;
 import xiaozhi.common.service.impl.BaseServiceImpl;
 import xiaozhi.common.user.UserDetail;
 import xiaozhi.common.utils.ConvertUtils;
+import xiaozhi.common.utils.PgLike;
 import xiaozhi.modules.knowledge.dao.KnowledgeBaseDao;
 import xiaozhi.modules.knowledge.entity.KnowledgeBaseEntity;
 import xiaozhi.modules.model.dao.ModelProviderDao;
@@ -118,9 +119,9 @@ public class ModelProviderServiceImpl extends BaseServiceImpl<ModelProviderDao, 
         }
 
         if (StringUtils.isNotBlank(modelProviderDTO.getName())) {
-            wrapper.and(w -> w.like("name", modelProviderDTO.getName())
+            wrapper.and(w -> w.apply(PgLike.ilike("name"), PgLike.contains(modelProviderDTO.getName()))
                     .or()
-                    .like("provider_code", modelProviderDTO.getName()));
+                    .apply(PgLike.ilike("provider_code"), PgLike.contains(modelProviderDTO.getName())));
         }
         return getPageData(modelProviderDao.selectPage(pageParam, wrapper), ModelProviderDTO.class);
     }

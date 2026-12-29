@@ -27,6 +27,7 @@ import lombok.AllArgsConstructor;
 import xiaozhi.common.constant.Constant;
 import xiaozhi.common.page.PageData;
 import xiaozhi.common.utils.ConvertUtils;
+import xiaozhi.common.utils.PgLike;
 import xiaozhi.common.utils.Result;
 import xiaozhi.common.utils.ResultUtils;
 import xiaozhi.modules.agent.entity.AgentTemplateEntity;
@@ -72,7 +73,7 @@ public class AgentTemplateController {
         QueryWrapper<AgentTemplateEntity> wrapper = new QueryWrapper<>();
         String agentName = (String) params.get("agentName");
         if (agentName != null && !agentName.isEmpty()) {
-            wrapper.like("agent_name", agentName);
+            wrapper.apply(PgLike.ilike("agent_name"), PgLike.contains(agentName));
         }
         wrapper.orderByAsc("sort");
         

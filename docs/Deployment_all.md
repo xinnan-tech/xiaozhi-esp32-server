@@ -229,18 +229,22 @@ ws://你宿主机的ip:8000/xiaozhi/v1/
 
 # 方式二：本地源码运行全模块
 
-## 1.安装MySQL数据库
+## 1.安装PostgreSQL数据库
 
-如果本机已经安装了MySQL，可以直接在数据库中创建名为`xiaozhi_esp32_server`的数据库。
+如果本机已经安装了PostgreSQL（16 及以上），可以直接在数据库中创建名为`xiaozhi_esp32_server`的数据库。
 
 ```sql
-CREATE DATABASE xiaozhi_esp32_server CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE xiaozhi_esp32_server ENCODING 'UTF8' TEMPLATE template0;
 ```
 
-如果还没有MySQL，你可以通过docker安装mysql
+> 表结构与初始化数据由 manager-api 启动时通过 Liquibase 自动创建（`src/main/resources/db/changelog-pg/`），无需手工建表。
+> 首次启动会执行 `CREATE COLLATION ci_ai`（非确定性 ICU 排序规则，保持原 MySQL 不区分大小写/重音的文本比较语义），
+> 所以连接账号需要具备在当前库创建排序规则的权限（建议直接使用超级用户）。
+
+如果还没有PostgreSQL，你可以通过docker安装
 
 ```
-docker run --name xiaozhi-esp32-server-db -e MYSQL_ROOT_PASSWORD=123456 -p 3306:3306 -e MYSQL_DATABASE=xiaozhi_esp32_server -e MYSQL_INITDB_ARGS="--character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci" -e TZ=Asia/Shanghai -d mysql:latest
+docker run --name xiaozhi-esp32-server-db -e POSTGRES_USER=root -e POSTGRES_PASSWORD=123456 -p 5432:5432 -e POSTGRES_DB=xiaozhi_esp32_server -e TZ=Asia/Shanghai -e PGDATA=/var/lib/postgresql/data/pgdata -d postgres:16
 ```
 
 ## 2.安装redis

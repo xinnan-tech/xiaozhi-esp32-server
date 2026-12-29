@@ -26,6 +26,9 @@ spring:
       enabled: true
   main:
     allow-bean-definition-overriding: true
+  # PostgreSQL 专用 Liquibase 主文件（原 db/changelog 仅保留给 MySQL）
+  liquibase:
+    change-log: classpath:db/changelog-pg/db.changelog-master-pg.yaml
 
 knife4j:
   enable: true

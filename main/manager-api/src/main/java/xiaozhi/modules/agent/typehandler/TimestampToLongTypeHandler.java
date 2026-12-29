@@ -10,9 +10,9 @@ import org.apache.ibatis.type.BaseTypeHandler;
 import org.apache.ibatis.type.JdbcType;
 
 /**
- * DATETIME 列与毫秒时间戳互转：读取走 {@link ResultSet#getTimestamp}，由驱动按连接时区
+ * DATETIME/TIMESTAMP 列与毫秒时间戳互转：读取走 {@link ResultSet#getTimestamp}，由驱动按连接时区
  * 还原绝对时刻，与写入时的 {@link PreparedStatement#setTimestamp} 互逆；
- * 换一个 {@code serverTimezone} 读同一份数据会整体平移。
+ * 换一个连接时区（pgjdbc 的 {@code options=-c TimeZone=...}）读同一份数据会整体平移。
  */
 public class TimestampToLongTypeHandler extends BaseTypeHandler<Long> {
 

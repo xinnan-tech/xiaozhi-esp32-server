@@ -48,7 +48,7 @@ The `xiaozhi-esp32-server` system adopts a **distributed, multi-component collab
     This is an application built using the Java Spring Boot framework, providing a secure RESTful API for system management and configuration. It serves not only as the backend support for the `manager-web` console but also as the configuration data source for `xiaozhi-server`. Its core functions include:
     *   Providing user authentication (login, permission verification) and user account management functions for the Web console.
     *   Registration, information management of ESP32 devices, and maintenance of device-specific configurations.
-    *   Persistently storing system configurations in the **MySQL database**, such as user-selected AI service providers, API keys, device parameters, plugin settings, etc.
+    *   Persistently storing system configurations in the **PostgreSQL database**, such as user-selected AI service providers, API keys, device parameters, plugin settings, etc.
     *   Providing specific API endpoints for `xiaozhi-server` to pull its required latest configuration.
     *   Managing TTS voice options, handling OTA (Over-The-Air) firmware update processes, and related metadata.
     *   Utilizing **Redis** as a high-speed cache to store hotspot data (such as session information, frequently accessed configurations) to improve API response speed and overall system performance.
@@ -154,8 +154,8 @@ The `manager-api` component is a backend server built using Java and the Spring 
 *   **Core Technologies:**
     *   **Java 17 & Spring Boot 3:** Core language and framework.
     *   **Spring MVC:** For building REST controllers.
-    *   **MyBatis-Plus:** ORM for database interaction with MySQL.
-    *   **MySQL:** Relational database.
+    *   **MyBatis-Plus:** ORM for database interaction with PostgreSQL.
+    *   **PostgreSQL:** Relational database.
     *   **Druid:** JDBC connection pool.
     *   **Redis (Spring Data Redis):** For caching.
     *   **Apache Shiro:** Security framework for authentication and authorization.
@@ -172,7 +172,7 @@ The `manager-api` component is a backend server built using Java and the Spring 
     2.  **Layered Architecture:**
         *   **Controller Layer (`@RestController`):** Defines API endpoints, handles HTTP request/response.
         *   **Service Layer (`@Service`):** Contains business logic, transaction management.
-        *   **Data Access Layer (MyBatis-Plus Mappers):** Interacts with the MySQL database.
+        *   **Data Access Layer (MyBatis-Plus Mappers):** Interacts with the PostgreSQL database.
 
     3.  **Common Functionalities (`common/` package):**
         *   Provides shared code: base classes, global configurations (Spring, MyBatis, Redis, Knife4j), custom annotations (e.g., `@LogOperation`), AOP aspects, global exception handling, utility classes, and XSS protection.
@@ -371,7 +371,7 @@ This flow primarily relies on HTTP/HTTPS-based RESTful API for request-response 
         *   The Vue.js frontend application (`manager-web`) will initiate asynchronous HTTP requests (usually GET, POST, PUT, DELETE) to the corresponding REST API endpoints of `manager-api` through its API encapsulation module (located in `src/apis/module/`).
         *   Request and response bodies typically use JSON format.
         *   The `@RestController` classes in `manager-api` receive these requests. The **Apache Shiro** framework will first perform authentication and authorization checks on the requests.
-        *   After verification, the Controller distributes the request to the corresponding Service layer to handle business logic. The Service layer may interact with the MySQL database (through MyBatis-Plus) and may utilize Redis for data caching.
+        *   After verification, the Controller distributes the request to the corresponding Service layer to handle business logic. The Service layer may interact with the PostgreSQL database (through MyBatis-Plus) and may utilize Redis for data caching.
         *   After processing, `manager-api` returns an HTTP response in JSON format to `manager-web`.
         *   `manager-web` updates its Vuex state store and user interface display based on the response results.
 
@@ -453,12 +453,12 @@ The project can be deployed in multiple ways, mainly including using Docker to s
 
 1.  **Docker-based Deployment:**
     *   **Simplified Installation (Only `xiaozhi-server`):** This option only deploys the core Python-based `xiaozhi-server`. It is suitable for users who mainly need voice AI processing capabilities and IoT control, without requiring the complete Web management interface and database support functions (such as OTA). In this mode, configuration is typically managed through local files (`config.yaml`), but if needed, it can still point to an existing `manager-api` instance.
-    *   **Full Module Installation (All Components):** This scheme deploys all core components: `xiaozhi-server`, Java-based `manager-api`, and Vue.js-based `manager-web`, along with required database services (MySQL and Redis). This provides a complete system experience, including a Web control panel for comprehensive configuration and management.
+    *   **Full Module Installation (All Components):** This scheme deploys all core components: `xiaozhi-server`, Java-based `manager-api`, and Vue.js-based `manager-web`, along with required database services (PostgreSQL and Redis). This provides a complete system experience, including a Web control panel for comprehensive configuration and management.
     *   The project provides `Dockerfile` definitions for each service and uses `docker-compose.yml` files (e.g., `docker-compose.yml` for basic version, `docker-compose_all.yml` for full-featured version) to orchestrate and manage multi-container deployment. Additionally, a `docker-setup.sh` script may be provided to assist in automating part of the Docker environment setup work.
 
 2.  **Source Code Deployment:**
     *   This method requires manual setup of the corresponding development environment for each component: Python environment for `xiaozhi-server`, Java/Maven environment for `manager-api`, Node.js/Vue CLI environment for `manager-web`.
-    *   For full module installation, MySQL and Redis database services also need to be manually installed and configured.
+    *   For full module installation, PostgreSQL and Redis database services also need to be manually installed and configured.
     *   This approach is typically used for project development, deep customization, debugging, or in production scenarios with special environmental requirements.
 
 **Configuration Management:**
@@ -474,7 +474,7 @@ Configuration is key to customizing system behavior, especially in selecting AI 
 
 2.  **`manager-api` Configuration:**
     *   As a Spring Boot application, its configuration is mainly managed through the `application.properties` or `application.yml` file located in the `src/main/resources` directory.
-    *   Key configuration items include: database connection information (MySQL URL, username, password), Redis server address and port, application service port (default 8002), Apache Shiro security-related settings, and configuration parameters for any integrated third-party services (such as Aliyun SMS).
+    *   Key configuration items include: database connection information (PostgreSQL URL, username, password), Redis server address and port, application service port (default 8002), Apache Shiro security-related settings, and configuration parameters for any integrated third-party services (such as Aliyun SMS).
 
 3.  **`manager-web` Configuration:**
     *   Environment-specific settings for the Vue.js frontend application are managed through `.env` series files (e.g., `.env`, `.env.development`, `.env.production`) in the project root directory.

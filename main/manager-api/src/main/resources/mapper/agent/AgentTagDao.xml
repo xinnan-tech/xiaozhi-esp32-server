@@ -33,7 +33,7 @@
         SELECT r.agent_id
         FROM ai_agent_tag_relation r
         INNER JOIN ai_agent_tag t ON r.tag_id = t.id
-        WHERE t.tag_name LIKE CONCAT('%', #{tagName}, '%') AND t.deleted = 0
+        WHERE t.tag_name COLLATE "und-x-icu" ILIKE CONCAT('%', #{tagName}, '%') AND t.deleted = 0
     </select>
 
     <select id="selectByTagNames" resultType="xiaozhi.modules.agent.entity.AgentTagEntity">

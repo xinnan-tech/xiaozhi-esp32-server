@@ -10,9 +10,9 @@ knife4j:
 spring:
   datasource:
     druid:
-      #MySQL
-      driver-class-name: com.mysql.cj.jdbc.Driver
-      url: jdbc:mysql://127.0.0.1:3306/xiaozhi_esp32_server?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&nullCatalogMeansCurrent=true
+      #PostgreSQL
+      driver-class-name: org.postgresql.Driver
+      url: jdbc:postgresql://127.0.0.1:5432/xiaozhi_esp32_server?stringtype=unspecified&options=-c%20TimeZone%3DAsia%2FShanghai&connectTimeout=30&socketTimeout=30
       username: root
       password: 123456
       initial-size: 10

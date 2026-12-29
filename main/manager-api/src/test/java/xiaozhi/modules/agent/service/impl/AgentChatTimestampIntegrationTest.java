@@ -2,11 +2,14 @@ package xiaozhi.modules.agent.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Matcher;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -27,7 +30,7 @@ import xiaozhi.modules.agent.service.AgentChatHistoryService;
 import xiaozhi.testsupport.IntegrationTestEnvironment;
 
 /**
- * 聊天时间戳的端到端回归：真连 MySQL，连接时区固定为 Asia/Shanghai；
+ * 聊天时间戳的端到端回归：真连 PostgreSQL，连接时区固定为 Asia/Shanghai；
  * 读取时若用 {@code LocalDateTime.atZone(ZoneOffset.UTC)} 手工贴时区，断言会偏 8 小时。
  */
 @SpringBootTest
@@ -49,6 +52,7 @@ class AgentChatTimestampIntegrationTest {
 
     /**
      * 不改配置文件，只把这次测试的数据源连接时区换成 +08。
+     * pgjdbc 用连接参数 {@code options=-c TimeZone=...} 指定会话时区，
      * 这样即便本地 dev 配置写成 UTC，也能复现生产（+08）的读取口径。
      */
     @DynamicPropertySource
@@ -57,7 +61,7 @@ class AgentChatTimestampIntegrationTest {
         if (url == null || url.isBlank()) {
             return;
         }
-        String shanghai = withServerTimezone(url, "Asia/Shanghai");
+        String shanghai = withConnectionTimeZone(url, "Asia/Shanghai");
         registry.add("spring.datasource.druid.url", () -> shanghai);
         registry.add("spring.datasource.url", () -> shanghai);
     }
@@ -114,12 +118,14 @@ class AgentChatTimestampIntegrationTest {
         return prefix + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     }
 
-    /** 把连接串里的 serverTimezone 换成指定值，没有该参数就追加 */
-    static String withServerTimezone(String url, String zone) {
-        if (url.contains("serverTimezone=")) {
-            return url.replaceAll("serverTimezone=[^&]*", "serverTimezone=" + zone);
+    /** 把连接串里的会话时区换成指定值（options=-c TimeZone=xxx），没有该参数就追加 */
+    static String withConnectionTimeZone(String url, String zone) {
+        String encoded = URLEncoder.encode(zone, StandardCharsets.UTF_8);
+        if (url.matches("(?s).*[?&]options=[^&]*TimeZone(?:%3D|=).*")) {
+            return url.replaceAll("([?&]options=[^&]*TimeZone(?:%3D|=))[^&]*",
+                    "$1" + Matcher.quoteReplacement(encoded));
         }
         String separator = url.contains("?") ? "&" : "?";
-        return url + separator + "serverTimezone=" + zone;
+        return url + separator + "options=-c%20TimeZone%3D" + encoded;
     }
 }

@@ -17,6 +17,7 @@ import xiaozhi.common.redis.RedisKeys;
 import xiaozhi.common.redis.RedisUtils;
 import xiaozhi.common.service.impl.BaseServiceImpl;
 import xiaozhi.common.utils.ConvertUtils;
+import xiaozhi.common.utils.PgLike;
 import xiaozhi.common.utils.JsonUtils;
 import xiaozhi.modules.knowledge.dao.KnowledgeBaseDao;
 import xiaozhi.modules.knowledge.dao.DocumentDao;
@@ -60,7 +61,7 @@ public class KnowledgeBaseServiceImpl extends BaseServiceImpl<KnowledgeBaseDao, 
         QueryWrapper<KnowledgeBaseEntity> queryWrapper = new QueryWrapper<>();
 
         if (knowledgeBaseDTO != null) {
-            queryWrapper.like(StringUtils.isNotBlank(knowledgeBaseDTO.getName()), "name", knowledgeBaseDTO.getName());
+            queryWrapper.apply(StringUtils.isNotBlank(knowledgeBaseDTO.getName()), PgLike.ilike("name"), PgLike.contains(knowledgeBaseDTO.getName()));
             queryWrapper.eq(knowledgeBaseDTO.getStatus() != null, "status", knowledgeBaseDTO.getStatus());
             queryWrapper.eq("creator", knowledgeBaseDTO.getCreator());
         }

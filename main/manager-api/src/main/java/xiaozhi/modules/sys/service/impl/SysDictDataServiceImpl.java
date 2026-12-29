@@ -21,6 +21,7 @@ import xiaozhi.common.redis.RedisKeys;
 import xiaozhi.common.redis.RedisUtils;
 import xiaozhi.common.service.impl.BaseServiceImpl;
 import xiaozhi.common.utils.ConvertUtils;
+import xiaozhi.common.utils.PgLike;
 import xiaozhi.common.utils.JsonUtils;
 import xiaozhi.modules.sys.dao.SysDictDataDao;
 import xiaozhi.modules.sys.dao.SysUserDao;
@@ -59,8 +60,8 @@ public class SysDictDataServiceImpl extends BaseServiceImpl<SysDictDataDao, SysD
 
         QueryWrapper<SysDictDataEntity> wrapper = new QueryWrapper<>();
         wrapper.eq("dict_type_id", Long.parseLong(dictTypeId));
-        wrapper.like(StringUtils.isNotBlank(dictLabel), "dict_label", dictLabel);
-        wrapper.like(StringUtils.isNotBlank(dictValue), "dict_value", dictValue);
+        wrapper.apply(StringUtils.isNotBlank(dictLabel), PgLike.ilike("dict_label"), PgLike.contains(dictLabel));
+        wrapper.apply(StringUtils.isNotBlank(dictValue), PgLike.ilike("dict_value"), PgLike.contains(dictValue));
 
         return wrapper;
     }

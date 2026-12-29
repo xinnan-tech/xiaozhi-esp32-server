@@ -16,6 +16,7 @@ import xiaozhi.common.service.impl.BaseServiceImpl;
 import xiaozhi.modules.device.dao.OtaDao;
 import xiaozhi.modules.device.entity.OtaEntity;
 import xiaozhi.modules.device.service.OtaService;
+import xiaozhi.common.utils.PgLike;
 
 @Service
 public class OtaServiceImpl extends BaseServiceImpl<OtaDao, OtaEntity> implements OtaService {
@@ -33,7 +34,7 @@ public class OtaServiceImpl extends BaseServiceImpl<OtaDao, OtaEntity> implement
         String firmwareName = (String) params.get("firmwareName");
 
         QueryWrapper<OtaEntity> wrapper = new QueryWrapper<>();
-        wrapper.like(StringUtils.isNotBlank(firmwareName), "firmware_name", firmwareName);
+        wrapper.apply(StringUtils.isNotBlank(firmwareName), PgLike.ilike("firmware_name"), PgLike.contains(firmwareName));
 
         return wrapper;
     }

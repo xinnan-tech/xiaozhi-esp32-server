@@ -10,7 +10,7 @@
         <result property="ragModelId" column="rag_model_id" jdbcType="VARCHAR"/>
         <result property="name" column="name" jdbcType="VARCHAR"/>
         <result property="description" column="description" jdbcType="VARCHAR"/>
-        <result property="status" column="status" jdbcType="TINYINT"/>
+        <result property="status" column="status" jdbcType="SMALLINT"/>
         <result property="creator" column="creator" jdbcType="BIGINT"/>
         <result property="createdAt" column="created_at" jdbcType="TIMESTAMP"/>
         <result property="updater" column="updater" jdbcType="BIGINT"/>
@@ -29,7 +29,7 @@
         SET document_count = document_count + #{docDelta},
             chunk_count = chunk_count + #{chunkDelta},
             token_num = token_num + #{tokenDelta},
-            updated_at = NOW()
+            updated_at = CURRENT_TIMESTAMP
         WHERE dataset_id = #{datasetId}
     </update>
 

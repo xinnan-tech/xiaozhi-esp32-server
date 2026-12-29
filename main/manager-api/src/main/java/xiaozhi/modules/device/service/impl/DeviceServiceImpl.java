@@ -50,6 +50,7 @@ import xiaozhi.common.redis.RedisUtils;
 import xiaozhi.common.service.impl.BaseServiceImpl;
 import xiaozhi.common.user.UserDetail;
 import xiaozhi.common.utils.ConvertUtils;
+import xiaozhi.common.utils.PgLike;
 import xiaozhi.common.utils.DateUtils;
 import xiaozhi.common.utils.JsonUtils;
 import xiaozhi.modules.device.dao.DeviceDao;
@@ -382,7 +383,7 @@ public class DeviceServiceImpl extends BaseServiceImpl<DeviceDao, DeviceEntity> 
                 // 定义查询条件
                 new QueryWrapper<DeviceEntity>()
                         // 必须设备关键词查找
-                        .like(StringUtils.isNotBlank(dto.getKeywords()), "alias", dto.getKeywords()));
+                        .apply(StringUtils.isNotBlank(dto.getKeywords()), PgLike.ilike("alias"), PgLike.contains(dto.getKeywords())));
         // 循环处理page获取回来的数据，返回需要的字段
         List<UserShowDeviceListVO> list = page.getRecords().stream().map(device -> {
             UserShowDeviceListVO vo = toUserShowDeviceListVO(device);
@@ -608,7 +609,7 @@ public class DeviceServiceImpl extends BaseServiceImpl<DeviceDao, DeviceEntity> 
     @Override
     public List<DeviceEntity> searchDevicesByMacAddress(String macAddress, Long userId) {
         QueryWrapper<DeviceEntity> wrapper = new QueryWrapper<>();
-        wrapper.like("mac_address", macAddress);
+        wrapper.apply(PgLike.ilike("mac_address"), PgLike.contains(macAddress));
         wrapper.eq("user_id", userId);
         return deviceDao.selectList(wrapper);
     }

@@ -20,6 +20,7 @@ import xiaozhi.common.exception.RenException;
 import xiaozhi.common.page.PageData;
 import xiaozhi.common.service.impl.BaseServiceImpl;
 import xiaozhi.common.utils.ConvertUtils;
+import xiaozhi.common.utils.PgLike;
 import xiaozhi.common.utils.JsonUtils;
 import xiaozhi.common.utils.SM2Utils;
 import xiaozhi.modules.agent.service.AgentPluginMappingService;
@@ -59,9 +60,9 @@ public class SysParamsServiceImpl extends BaseServiceImpl<SysParamsDao, SysParam
 
         QueryWrapper<SysParamsEntity> wrapper = new QueryWrapper<>();
         wrapper.eq("param_type", 1);
-        wrapper.nested(StringUtils.isNotBlank(paramCode), i -> i.like("param_code", paramCode)
+        wrapper.nested(StringUtils.isNotBlank(paramCode), i -> i.apply(PgLike.ilike("param_code"), PgLike.contains(paramCode))
                 .or()
-                .like("remark", paramCode));
+                .apply(PgLike.ilike("remark"), PgLike.contains(paramCode)));
 
         return wrapper;
     }

@@ -22,6 +22,7 @@ import xiaozhi.common.exception.ErrorCode;
 import xiaozhi.common.page.PageData;
 import xiaozhi.common.service.impl.BaseServiceImpl;
 import xiaozhi.common.utils.ConvertUtils;
+import xiaozhi.common.utils.PgLike;
 import xiaozhi.modules.sys.dao.SysDictTypeDao;
 import xiaozhi.modules.sys.dao.SysUserDao;
 import xiaozhi.modules.sys.dto.SysDictTypeDTO;
@@ -57,8 +58,8 @@ public class SysDictTypeServiceImpl extends BaseServiceImpl<SysDictTypeDao, SysD
         String dictName = (String) params.get("dictName");
 
         QueryWrapper<SysDictTypeEntity> wrapper = new QueryWrapper<>();
-        wrapper.like(StringUtils.isNotBlank(dictType), "dict_type", dictType);
-        wrapper.like(StringUtils.isNotBlank(dictName), "dict_name", dictName);
+        wrapper.apply(StringUtils.isNotBlank(dictType), PgLike.ilike("dict_type"), PgLike.contains(dictType));
+        wrapper.apply(StringUtils.isNotBlank(dictName), PgLike.ilike("dict_name"), PgLike.contains(dictName));
 
         return wrapper;
     }

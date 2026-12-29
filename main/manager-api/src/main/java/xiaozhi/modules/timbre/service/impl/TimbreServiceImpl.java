@@ -20,6 +20,7 @@ import xiaozhi.common.redis.RedisKeys;
 import xiaozhi.common.redis.RedisUtils;
 import xiaozhi.common.service.impl.BaseServiceImpl;
 import xiaozhi.common.utils.ConvertUtils;
+import xiaozhi.common.utils.PgLike;
 import xiaozhi.common.utils.MessageUtils;
 import xiaozhi.modules.model.dto.VoiceDTO;
 import xiaozhi.modules.security.user.SecurityUser;
@@ -60,7 +61,7 @@ public class TimbreServiceImpl extends BaseServiceImpl<TimbreDao, TimbreEntity> 
                         // 必须按照ttsID查找
                         .eq("tts_model_id", dto.getTtsModelId())
                         // 如果有音色名字，按照音色名模糊查找
-                        .like(StringUtils.isNotBlank(dto.getName()), "name", dto.getName()));
+                        .apply(StringUtils.isNotBlank(dto.getName()), PgLike.ilike("name"), PgLike.contains(dto.getName())));
 
         return getPageData(page, TimbreDetailsVO.class);
     }
@@ -128,7 +129,7 @@ public class TimbreServiceImpl extends BaseServiceImpl<TimbreDao, TimbreEntity> 
         QueryWrapper<TimbreEntity> queryWrapper = new QueryWrapper<>();
         queryWrapper.eq("tts_model_id", StringUtils.isBlank(ttsModelId) ? "" : ttsModelId);
         if (StringUtils.isNotBlank(voiceName)) {
-            queryWrapper.like("name", voiceName);
+            queryWrapper.apply(PgLike.ilike("name"), PgLike.contains(voiceName));
         }
         List<TimbreEntity> timbreEntities = Optional.ofNullable(timbreDao.selectList(queryWrapper)).orElseGet(ArrayList::new);
         List<VoiceDTO> voiceDTOs = timbreEntities.stream()
