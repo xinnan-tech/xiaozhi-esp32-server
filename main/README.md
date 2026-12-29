@@ -414,7 +414,7 @@ xiaozhi-esp32-server
 此流程是实时的，主要通过WebSocket进行低延迟、双向的数据交换。
 
 *   **通讯协议文档:**
-    *   详细的通讯协议说明文档可通过以下地址访问: https://ccnphfhqs21z.feishu.cn/wiki/M0XiwldO9iJwHikpXD5cEx71nKh
+    *   详细的通讯协议说明文档可通过以下地址访问: https://github.com/78/xiaozhi-esp32/blob/main/docs/websocket_zh.md
     *   该文档详细描述了ESP32设备与`xiaozhi-server`之间的WebSocket通信协议,包括:
         *   连接建立与握手流程
         *   音频数据传输格式

@@ -5,7 +5,7 @@
 <p align="center">
 本项目基于人机共生智能理论和技术研发智能终端软硬件体系<br/>为开源智能硬件项目
 <a href="https://github.com/78/xiaozhi-esp32">xiaozhi-esp32</a>提供后端服务<br/>
-根据<a href="https://ccnphfhqs21z.feishu.cn/wiki/M0XiwldO9iJwHikpXD5cEx71nKh">小智通信协议</a>使用Python、Java、Vue实现<br/>
+根据<a href="https://github.com/78/xiaozhi-esp32/blob/main/README_zh.md#%E5%BC%80%E5%8F%91%E8%80%85%E6%96%87%E6%A1%A3">小智通信协议</a>使用Python、Java、Vue实现<br/>
 支持MQTT+UDP协议、Websocket协议、MCP接入点、声纹识别、知识库
 </p>
 
@@ -46,7 +46,7 @@ Spearheaded by Professor Siyuan Liu's Team (South China University of Technology
 
 ## 适用人群 👥
 
-本项目需要配合 ESP32 硬件设备使用。如果您已经购买了 ESP32 相关硬件，且成功对接过虾哥部署的后端服务，并希望独立搭建自己的
+本项目需要配合 ESP32 硬件设备使用（[小智硬件与官方文档](https://docs.xiaozhi.me/zh/)）。如果您已经购买了 ESP32 相关硬件，且成功对接过[虾哥部署的后端服务（xiaozhi.me）](https://xiaozhi.me)，并希望独立搭建自己的
 `xiaozhi-esp32` 后端服务，那么本项目非常适合您。
 
 想看使用效果？请猛戳视频 🎥
