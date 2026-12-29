@@ -42,7 +42,7 @@ ws://192.168.1.25:8000/xiaozhi/v1/
 配置完后，再使用浏览器刷新你的ota接口地址，看看是不是正常了。如果还不正常就，就再次确认一下Websocket是否正常启动，是否配置了Websocket地址。
 
 ## 第2步 配置环境
-先按照这个教程配置项目环境[《Windows搭建 ESP IDF 5.3.2开发环境以及编译小智》](https://icnynnzcwou8.feishu.cn/wiki/JEYDwTTALi5s2zkGlFGcDiRknXf)
+先按照官方文档配置开发环境[《搭建环境与本地构建》](https://docs.xiaozhi.me/zh/development/build-firmware.html)（注：上游 `xiaozhi-esp32` 最新主干现要求 `ESP-IDF v6.0.1+`，推荐 `release/v6.1` 分支，不再支持 `5.x`；最新主干构建脚本亦已改为 `python scripts/build.py <板型>`，建议直接按该官方文档完成构建，下方 `release.py` 步骤仅适用于早期版本固件）
 
 ## 第3步 打开配置文件
 配置好编译环境后，下载虾哥iaozhi-esp32项目源码，
@@ -115,8 +115,7 @@ python release.py
 https://espressif.github.io/esp-launchpad/
 ```
 
-打开这个教程，[Flash工具/Web端烧录固件（无IDF开发环境）](https://ccnphfhqs21z.feishu.cn/wiki/Zpz4wXBtdimBrLk25WdcXzxcnNS)。
-翻到：`方式二：ESP-Launchpad 浏览器WEB端烧录`，从`3. 烧录固件/下载到开发板`开始，按照教程操作。
+无 IDF 开发环境的浏览器 Web 端或 Flash 工具烧录步骤，请参考官方文档[《烧录与升级固件》](https://docs.xiaozhi.me/zh/firmware/flashing.html)（如使用上方 ESP-Launchpad，连接设备串口后在 DIY 页面选择编译生成的 `merged-binary.bin` 按完整合并镜像起始地址（`0x0`）烧录即可）。
 
 烧录成功且联网成功后，通过唤醒词唤醒小智，留意server端输出的控制台信息。
 

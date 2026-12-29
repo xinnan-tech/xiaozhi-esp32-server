@@ -5,7 +5,7 @@
 <p align="center">
 Dieses Projekt basiert auf der Theorie und Technologie der Mensch-Maschine-symbiotischen Intelligenz zur Entwicklung intelligenter Terminal-Hardware- und Software-Systeme<br/>und bietet Backend-Dienste für das Open-Source-Hardware-Projekt
 <a href="https://github.com/78/xiaozhi-esp32">xiaozhi-esp32</a><br/>
-Implementiert mit Python, Java und Vue gemäß dem <a href="https://ccnphfhqs21z.feishu.cn/wiki/M0XiwldO9iJwHikpXD5cEx71nKh">Xiaozhi-Kommunikationsprotokoll</a><br/>
+Implementiert mit Python, Java und Vue gemäß dem <a href="https://github.com/78/xiaozhi-esp32#developer-documentation">Xiaozhi-Kommunikationsprotokoll</a><br/>
 Unterstützt MQTT+UDP-Protokoll, Websocket-Protokoll, MCP-Zugriffspunkte, Stimmabdruckerkennung und Wissensdatenbank
 </p>
 
@@ -46,7 +46,7 @@ Geleitet vom Team von Professor Siyuan Liu (South China University of Technology
 
 ## Zielgruppe 👥
 
-Dieses Projekt erfordert ESP32-Hardware-Geräte zum Betrieb. Wenn Sie ESP32-bezogene Hardware erworben haben, erfolgreich eine Verbindung zu Brother Xias bereitgestelltem Backend-Service hergestellt haben und Ihren eigenen `xiaozhi-esp32`-Backend-Service unabhängig aufbauen möchten, dann ist dieses Projekt perfekt für Sie.
+Dieses Projekt erfordert ESP32-Hardware-Geräte zum Betrieb ([Xiaozhi-Hardware & offizielle Dokumentation](https://docs.xiaozhi.me/en/)). Wenn Sie ESP32-bezogene Hardware erworben haben, erfolgreich eine Verbindung zu [Brother Xias bereitgestelltem Backend-Service (xiaozhi.me)](https://xiaozhi.me) hergestellt haben und Ihren eigenen `xiaozhi-esp32`-Backend-Service unabhängig aufbauen möchten, dann ist dieses Projekt perfekt für Sie.
 
 Möchten Sie die Nutzungseffekte sehen? Klicken Sie auf die Videos unten 🎥
 

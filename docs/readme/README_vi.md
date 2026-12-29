@@ -5,7 +5,7 @@
 <p align="center">
 Dự án này dựa trên lý thuyết và công nghệ trí tuệ cộng sinh người-máy để phát triển hệ thống phần mềm và phần cứng thiết bị đầu cuối thông minh<br/>Cung cấp dịch vụ backend cho dự án phần cứng thông minh mã nguồn mở
 <a href="https://github.com/78/xiaozhi-esp32">xiaozhi-esp32</a><br/>
-Được triển khai bằng Python, Java, Vue theo <a href="https://ccnphfhqs21z.feishu.cn/wiki/M0XiwldO9iJwHikpXD5cEx71nKh">giao thức truyền thông Xiaozhi</a><br/>
+Được triển khai bằng Python, Java, Vue theo <a href="https://github.com/78/xiaozhi-esp32#developer-documentation">giao thức truyền thông Xiaozhi</a><br/>
 Hỗ trợ giao thức MQTT+UDP, giao thức Websocket, điểm truy cập MCP, nhận dạng vân giọng và kho tri thức
 </p>
 
@@ -46,7 +46,7 @@ Spearheaded by Professor Siyuan Liu's Team (South China University of Technology
 
 ## Người dùng phù hợp 👥
 
-Dự án này cần được sử dụng cùng với thiết bị phần cứng ESP32. Nếu bạn đã mua phần cứng liên quan đến ESP32, đã thành công kết nối với dịch vụ backend do anh Xia triển khai, và muốn xây dựng dịch vụ backend `xiaozhi-esp32` riêng của mình, thì dự án này rất phù hợp với bạn.
+Dự án này cần được sử dụng cùng với thiết bị phần cứng ESP32 ([Tài liệu phần cứng & chính thức Xiaozhi](https://docs.xiaozhi.me/en/)). Nếu bạn đã mua phần cứng liên quan đến ESP32, đã thành công kết nối với [dịch vụ backend do anh Xia triển khai (xiaozhi.me)](https://xiaozhi.me), và muốn xây dựng dịch vụ backend `xiaozhi-esp32` riêng của mình, thì dự án này rất phù hợp với bạn.
 
 Muốn xem hiệu quả sử dụng? Hãy xem video 🎥
 
