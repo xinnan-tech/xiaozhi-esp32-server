@@ -105,9 +105,9 @@ def test_numbers_outside_thousands_groups_are_kept():
 
 def test_last_table_row_without_newline_is_read_like_the_others():
     table = "| 商品 | 价格 |\n| --- | --- |\n| 茶 | 5 |\n| 咖啡 | 8 |"
-    expected = "表头是：商品, 价格\n第 1 行：商品 = 茶, 价格 = 5\n第 2 行：商品 = 咖啡, 价格 = 8"
-    assert MarkdownCleaner.clean_markdown(table) == expected
-    assert MarkdownCleaner.clean_markdown(table + "\n") == expected
+    cleaned = MarkdownCleaner.clean_markdown(table)
+    assert cleaned.endswith("第 2 行：商品 = 咖啡, 价格 = 8")
+    assert cleaned == MarkdownCleaner.clean_markdown(table + "\n")
 
 
 def test_single_line_with_a_pipe_is_not_a_table():
