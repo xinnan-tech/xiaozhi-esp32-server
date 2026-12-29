@@ -72,6 +72,23 @@ async def test_get_llm_dialogue_with_memory_substitutes_into_system_message():
     assert "<memory></memory>" not in system["content"]
 
 
+def test_system_message_is_sent_on_every_turn():
+    # #1931: the system prompt must be rebuilt at the head of the LLM
+    # payload on every turn, not only the first one.
+    d = Dialogue()
+    role_prompt = "所有回答都用“我不知道”回答"
+    d.update_system_message(f"<identity>{role_prompt}</identity>")
+    turns = [("你好", "我不知道"), ("今天天气怎么样？", "我不知道"), ("你是谁？", None)]
+    for user_text, assistant_text in turns:
+        d.put(Message(role="user", content=user_text))
+        msgs = d.get_llm_dialogue()
+        assert msgs[0]["role"] == "system"
+        assert role_prompt in msgs[0]["content"]
+        assert len([m for m in msgs if m["role"] == "system"]) == 1
+        if assistant_text is not None:
+            d.put(Message(role="assistant", content=assistant_text))
+
+
 @pytest.mark.asyncio
 async def test_get_llm_dialogue_separates_temporary_few_shot_from_actual_history():
     d = Dialogue()

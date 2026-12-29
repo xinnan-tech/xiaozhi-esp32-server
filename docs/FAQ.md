@@ -99,6 +99,20 @@ VAD:
 1、[各组件速度测试指南](./performance_tester.md)<br/>
 2、[定期公开测试结果](https://github.com/xinnan-tech/xiaozhi-performance-research)<br/>
 
-### 12、更多问题，可联系我们反馈 💬
+### 12、小智的系统提示词（角色配置）在哪里设置，为什么感觉只在第一轮生效？
+
+系统提示词由模板 `main/xiaozhi-server/agent-base-prompt.txt` 渲染而成，模板中的 `{{base_prompt}}` 占位符会被替换为智控台角色配置中的角色介绍（单模块部署时是配置文件中的 `prompt`）。相关代码依次是：
+
+1. `core/utils/prompt_manager.py`：`PromptManager.build_enhanced_prompt()` 加载模板并填充 `{{base_prompt}}`、时间、天气、语言等变量；
+2. `core/connection.py`：连接初始化时调用 `change_system_prompt()` 把渲染结果写入对话；
+3. `core/utils/dialogue.py`：`get_llm_dialogue_with_memory()` 每轮向大模型发送对话时，都把 system 消息放在最前面。
+
+也就是说系统提示词每一轮都会重新发送，并不是只在第一轮生效。如果角色配置只在第一轮被遵守，多半是大模型注意力被稀释：角色介绍位于模板顶部，后面还有风格、工具、上下文等大段指令，对话轮数越多，历史消息越多。为此，`build_enhanced_prompt()` 会在系统提示词末尾用 `<role_reminder>` 复述一遍角色介绍，让它每一轮都紧贴对话历史；自定义模板如果已经把角色介绍放在末尾，则不会重复追加。排查时可以把日志级别调到 DEBUG，每轮对话结束日志会打印实际发给大模型的完整对话 JSON（含 system 内容），据此确认角色配置是否真的传了过去。
+
+自定义模板的方法：把 `agent-base-prompt.txt` 复制到 `data/` 目录并改名，在 `data/.config.yaml` 中把 `prompt_template` 指向新文件，重启服务后生效（模板内容会被缓存，改文件后需重启）。
+
+需要注意的例外：Dify、Coze、FastGPT、HomeAssistant 这类“应用型”LLM 只把用户最后一句话发给远端应用，本地的系统提示词不会传过去，这类服务的角色要在对应应用的控制台里设置；智控台的角色配置对使用 OpenAI 兼容接口等直连模型的部署生效。
+
+### 13、更多问题，可联系我们反馈 💬
 
 可以在[issues](https://github.com/xinnan-tech/xiaozhi-esp32-server/issues)提交您的问题。

@@ -315,6 +315,26 @@ class PromptManager:
                 *args,
                 **kwargs,
             )
+            # 角色配置只出现在模板顶部时，会被后面的风格/工具/上下文等大段指令
+            # 和逐轮增长的对话历史稀释，表现为只在第一轮生效（#1931）。
+            # 在系统提示词末尾复述一遍角色配置，使其每轮都紧贴对话历史；
+            # 自定义模板已把角色配置放在末尾时不重复追加。
+            if user_prompt and user_prompt.strip():
+                last_pos = enhanced_prompt.rfind(user_prompt)
+                already_at_end = (
+                    last_pos != -1
+                    and len(enhanced_prompt) - (last_pos + len(user_prompt)) < 500
+                )
+                if not already_at_end:
+                    enhanced_prompt += (
+                        "\n<role_reminder>\n"
+                        "The role description above applies to EVERY reply on "
+                        "every turn of this conversation, not only the first "
+                        "one. If it conflicts with the style sections or "
+                        "example replies above, follow the role description.\n"
+                        f"{user_prompt}\n"
+                        "</role_reminder>"
+                    )
             self.cache_manager.set(
                 self.CacheType.DEVICE_PROMPT,
                 enhanced_cache_key,
