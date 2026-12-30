@@ -143,6 +143,7 @@ class TTSProvider(TTSProviderBase):
     def __init__(self, config, delete_audio_file):
         super().__init__(config, delete_audio_file)
         self.ws = None
+        self._prepared_turn = None
         self.interface_type = InterfaceType.DUAL_STREAM
         self._monitor_task = None  # 监听任务引用
         self._pending_prefix = ""
@@ -221,11 +222,11 @@ class TTSProvider(TTSProviderBase):
             self.ws = None
             raise
 
-    async def _ensure_connection(self):
-        """建立新的WebSocket连接，并启动监听任务（仅第一次）"""
+    async def _ensure_connection(self, *, prepare_for=None, prepared_ws=None):
+        """关闭跨轮复用时，也允许首段文本接管本轮 FIRST 预建的连接。"""
         try:
             if self.ws and self.ws.close_code is None:
-                if self.enable_ws_reuse:
+                if self.enable_ws_reuse or self.ws is prepared_ws:
                     logger.bind(tag=TAG).debug(f"使用已有链接...")
                     # start_session 刚取消了旧监听任务，复用分支必须补启，否则无人 recv()
                     if self._monitor_task is None or self._monitor_task.done():
@@ -241,6 +242,7 @@ class TTSProvider(TTSProviderBase):
             logger.bind(tag=TAG).debug("开始建立新连接...")
 
             # 建立新连接前取消旧监听任务
+            self._prepared_turn = None
             await self._cancel_monitor_task()
 
             ws_header = {
@@ -252,6 +254,8 @@ class TTSProvider(TTSProviderBase):
             self.ws = await websockets.connect(
                 self.ws_url, additional_headers=ws_header, max_size=1000000000
             )
+            if not self.enable_ws_reuse:
+                self._prepared_turn = prepare_for
             logger.bind(tag=TAG).debug("WebSocket连接建立成功")
             
             # 连接建立成功后，启动监听任务
@@ -267,6 +271,7 @@ class TTSProvider(TTSProviderBase):
     
     async def finish_connection(self):
         """发送 FinishConnection 事件，等待服务端返回 EVENT_ConnectionFinished"""
+        self._prepared_turn = None
         try:
             if self.ws:
                 logger.bind(tag=TAG).debug("开始关闭连接...")
@@ -331,7 +336,7 @@ class TTSProvider(TTSProviderBase):
                         # 旧监听任务已停，再复位共享编码器
                         self.reset_stream_state()
                         future = asyncio.run_coroutine_threadsafe(
-                            self._ensure_connection(),
+                            self._ensure_connection(prepare_for=message.sentence_id),
                             loop=self.conn.loop,
                         )
                         future.result(timeout=self.tts_timeout)
@@ -451,12 +456,24 @@ class TTSProvider(TTSProviderBase):
         try:
             # 在事件循环中先等待旧接收任务退出，再复位共享编码器。
             previous_sentence_id = getattr(self, "current_sentence_id", None)
+            prepared_ws = None
+            if (
+                session_id
+                and getattr(self, "_prepared_turn", None) == session_id
+                and not self.activate_session
+            ):
+                prepared_ws = self.ws
+            # 预建连接只能由本轮首次开会话时认领一次。
+            self._prepared_turn = None
             await self._cancel_monitor_task(
-                keep_connection=self.enable_ws_reuse and not self.activate_session
+                keep_connection=(self.enable_ws_reuse or prepared_ws is not None)
+                and not self.activate_session
             )
             if not self.is_turn_active(session_id):
                 # 旧监听已终止，激活标志同步复位
                 self.activate_session = False
+                if prepared_ws is not None and self.ws is prepared_ws:
+                    await self.close()
                 return
             if previous_sentence_id and previous_sentence_id != session_id:
                 self.clear_tts_text(previous_sentence_id)
@@ -468,7 +485,11 @@ class TTSProvider(TTSProviderBase):
                 await self.close()
 
             # 确保连接建立
-            await self._ensure_connection()
+            await self._ensure_connection(prepared_ws=prepared_ws)
+            if not self.is_turn_active(session_id):
+                # 建连期间换轮，释放刚建/刚认领的连接
+                await self.close()
+                return
             # 连接就绪后再标记会话激活，避免旧监听任务退出时重置标志
             self.activate_session = True
 
@@ -542,6 +563,7 @@ class TTSProvider(TTSProviderBase):
 
     async def close(self):
         """资源清理方法"""
+        self._prepared_turn = None
         await super().close()
         self.activate_session = False
         await self._cancel_monitor_task()
