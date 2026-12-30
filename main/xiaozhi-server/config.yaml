@@ -896,7 +896,7 @@ TTS:
     response_format: wav
     # language: "中文"  # 指定输出语种,如:中文、英语、日语、韩语等,请根据所选音色支持的语言进行设置,不填则默认为中文
     # 以下可不用设置，使用默认设置
-    # speed: 1  # 语速：-0.5到2
+    # speed: 1  # 语速：0.5~2（小模型音色 0.2~3）
     # loudness_rate: 0  # 音量：-50到100
   VolcesAiGatewayTTS:
     type: openai

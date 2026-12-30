@@ -7,6 +7,7 @@ import base64
 import requests
 from datetime import datetime, timezone
 from core.providers.tts.base import TTSProviderBase
+from core.utils.tts import parse_number_config
 
 
 class TTSProvider(TTSProviderBase):
@@ -30,11 +31,8 @@ class TTSProvider(TTSProviderBase):
         self.audio_file_type = config.get("format", "wav")
 
         # 音频参数配置
-        speed = config.get("speed", "0")
-        self.speed = int(speed) if speed else 0
-
-        volume = config.get("volume", "0")
-        self.volume = int(volume) if volume else 0
+        self.speed = parse_number_config(config.get("speed"), 0)
+        self.volume = parse_number_config(config.get("volume"), 0)
 
         # 应用百分比调整（如果存在），否则使用公有化配置
         self._apply_percentage_params(config)
