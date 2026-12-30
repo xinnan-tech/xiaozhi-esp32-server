@@ -487,6 +487,8 @@ class TTSProvider(TTSProviderBase):
             # 确保连接建立
             await self._ensure_connection(prepared_ws=prepared_ws)
             if not self.is_turn_active(session_id):
+                # 建连期间换轮，释放刚建/刚认领的连接
+                await self.close()
                 return
             # 连接就绪后再标记会话激活，避免旧监听任务退出时重置标志
             self.activate_session = True
