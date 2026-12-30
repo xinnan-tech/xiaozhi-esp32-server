@@ -419,9 +419,9 @@ class TTSProvider(TTSProviderBase):
 
             if filtered_text:
                 # 使用滑动窗口匹配处理跨分片的替换词
-                confirmed_texts, self._pending_prefix = self._match_stream_text(filtered_text)
-                confirmed_texts = [txt for txt in confirmed_texts if txt]
+                confirmed_texts, pending = self._match_stream_text(filtered_text)
                 if not confirmed_texts:
+                    self._pending_prefix = pending
                     return
 
                 # 有文本时才开启会话
@@ -431,6 +431,8 @@ class TTSProvider(TTSProviderBase):
                     if not self.is_turn_active(sentence_id):
                         return
 
+                # start_session 会重置滑窗；确认仍是本轮后再保存首片末尾的前缀。
+                self._pending_prefix = pending
                 # 发送每个确定的文本片段
                 for txt in confirmed_texts:
                     if self.ws:
