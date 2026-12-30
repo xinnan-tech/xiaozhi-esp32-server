@@ -12,7 +12,7 @@ import websockets
 
 from asyncio import Task
 from config.logger import setup_logging
-from core.utils.tts import MarkdownCleaner
+from core.utils.tts import MarkdownCleaner, parse_number_config
 from urllib.parse import urlencode, urlparse
 from core.providers.tts.base import TTSProviderBase
 from core.providers.tts.dto.dto import SentenceType, ContentType, InterfaceType
@@ -86,14 +86,9 @@ class TTSProvider(TTSProviderBase):
             self.voice = config.get("private_voice")
 
         # 音频参数配置
-        speed = config.get("speed", "50")
-        self.speed = int(speed) if speed else 50
-
-        volume = config.get("volume", "50")
-        self.volume = int(volume) if volume else 50
-
-        pitch = config.get("pitch", "50")
-        self.pitch = int(pitch) if pitch else 50
+        self.speed = parse_number_config(config.get("speed"), 50)
+        self.volume = parse_number_config(config.get("volume"), 50)
+        self.pitch = parse_number_config(config.get("pitch"), 50)
 
         # 应用百分比调整（如果存在），否则使用公有化配置
         self._apply_percentage_params(config)
@@ -104,14 +99,9 @@ class TTSProvider(TTSProviderBase):
         # 口语化配置
         self.oral_level = config.get("oral_level", "mid")
 
-        spark_assist = config.get("spark_assist", "1")
-        self.spark_assist = int(spark_assist) if spark_assist else 1
-
-        stop_split = config.get("stop_split", "0")
-        self.stop_split = int(stop_split) if stop_split else 0
-    
-        remain = config.get("remain", "0")
-        self.remain = int(remain) if remain else 0
+        self.spark_assist = parse_number_config(config.get("spark_assist"), 1)
+        self.stop_split = parse_number_config(config.get("stop_split"), 0)
+        self.remain = parse_number_config(config.get("remain"), 0)
 
         # WebSocket配置
         self.ws = None

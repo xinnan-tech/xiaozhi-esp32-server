@@ -3,6 +3,7 @@ import uuid
 import edge_tts
 from datetime import datetime
 from core.providers.tts.base import TTSProviderBase
+from core.utils.tts import parse_number_config
 
 
 class TTSProvider(TTSProviderBase):
@@ -20,14 +21,9 @@ class TTSProvider(TTSProviderBase):
             self.voice = config.get("voice")
         self.audio_file_type = config.get("format", "mp3")
 
-        volume = config.get("volume", "50")
-        self.volume = int(volume) if volume else 50
-
-        speech_rate = config.get("rate", "0")
-        self.speech_rate = int(speech_rate) if speech_rate else 0
-
-        pitch_rate = config.get("pitch", "0")
-        self.pitch_rate = int(pitch_rate) if pitch_rate else 0
+        self.volume = parse_number_config(config.get("volume"), 50)
+        self.speech_rate = parse_number_config(config.get("rate"), 0)
+        self.pitch_rate = parse_number_config(config.get("pitch"), 0)
 
         # 应用百分比调整
         self._apply_percentage_params(config)

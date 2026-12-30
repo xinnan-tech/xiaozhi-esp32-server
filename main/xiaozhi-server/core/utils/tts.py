@@ -184,6 +184,20 @@ class MarkdownCleaner:
 
         return text.strip()
 
+def parse_number_config(value, default, cast=int, allow_zero=True):
+    """解析数值配置：缺省、None、空串、布尔回落默认值；allow_zero=False 时 0 也回落。"""
+    if value is None or isinstance(value, bool):
+        return cast(default)
+    if isinstance(value, str):
+        value = value.strip()
+        if value == "":
+            return cast(default)
+    parsed = cast(value)
+    if not allow_zero and parsed == 0:
+        return cast(default)
+    return parsed
+
+
 def convert_percentage_to_range(percentage, min_val, max_val, base_val=None):
     """
     将百分比(-100~100)转换为指定范围的值
