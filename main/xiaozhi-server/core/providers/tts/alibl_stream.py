@@ -8,7 +8,7 @@ import traceback
 import websockets
 
 from config.logger import setup_logging
-from core.utils.tts import MarkdownCleaner
+from core.utils.tts import MarkdownCleaner, parse_number_config
 from core.utils.alibl_endpoint import build_ws_connect_options, resolve_ws_url
 from core.providers.tts.base import TTSProviderBase
 from core.providers.tts.dto.dto import SentenceType, ContentType, InterfaceType
@@ -50,14 +50,11 @@ class TTSProvider(TTSProviderBase):
         # 音频参数配置
         self.format = config.get("format", "pcm")
 
-        volume = config.get("volume", "50")
-        self.volume = int(volume) if volume else 50
+        self.volume = parse_number_config(config.get("volume"), 50)
 
-        rate = config.get("rate", "1.0")
-        self.rate = float(rate) if rate else 1.0
-
-        pitch = config.get("pitch", "1.0")
-        self.pitch = float(pitch) if pitch else 1.0
+        # rate/pitch 合法区间 0.5~2.0，0 不合法
+        self.rate = parse_number_config(config.get("rate"), 1.0, float, allow_zero=False)
+        self.pitch = parse_number_config(config.get("pitch"), 1.0, float, allow_zero=False)
 
         # 应用百分比调整（如果存在），否则使用公有化配置
         self._apply_percentage_params(config)

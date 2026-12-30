@@ -10,7 +10,7 @@ import websockets
 from datetime import datetime
 from config.logger import setup_logging
 from core.utils.aliyun_token import AccessToken
-from core.utils.tts import MarkdownCleaner
+from core.utils.tts import MarkdownCleaner, parse_number_config
 from core.providers.tts.base import TTSProviderBase
 from core.providers.tts.dto.dto import SentenceType, ContentType, InterfaceType
 
@@ -51,14 +51,9 @@ class TTSProvider(TTSProviderBase):
         self._subtitle_mode = True
 
         # 音频参数配置
-        volume = config.get("volume", "50")
-        self.volume = int(volume) if volume else 50
-
-        speech_rate = config.get("speech_rate", "0")
-        self.speech_rate = int(speech_rate) if speech_rate else 0
-
-        pitch_rate = config.get("pitch_rate", "0")
-        self.pitch_rate = int(pitch_rate) if pitch_rate else 0
+        self.volume = parse_number_config(config.get("volume"), 50)
+        self.speech_rate = parse_number_config(config.get("speech_rate"), 0)
+        self.pitch_rate = parse_number_config(config.get("pitch_rate"), 0)
 
         # 应用百分比调整（如果存在），否则使用公有化配置
         self._apply_percentage_params(config)
