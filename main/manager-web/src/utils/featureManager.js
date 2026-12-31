@@ -2,8 +2,10 @@
 import Api from "@/apis/api";
 import store from "@/store";
 
-// 单次拉取功能配置的最长等待时间，避免请求链路异常时 Promise 永久挂起
-const INIT_TIMEOUT_MS = 10000;
+// 单次拉取功能配置的最长等待时间，避免请求链路异常时 Promise 永久挂起。
+// 底层单次请求超时 30 秒（fly.config.timeout），凭证临近过期时还会先串一次
+// 30 秒的静默刷新再发请求，最坏约 60 秒，超时必须覆盖该上限，否则慢请求会被误判失败
+const INIT_TIMEOUT_MS = 65000;
 
 class FeatureManager {
     constructor() {
@@ -48,6 +50,8 @@ class FeatureManager {
         this.initialized = false;
         this.fetchSucceeded = false;
         this.initPromise = null;
+        // 初始化代次号：每次发起 init 自增，用于丢弃被取代的旧响应
+        this.initGeneration = 0;
     }
 
     /**
@@ -73,9 +77,13 @@ class FeatureManager {
      * 初始化功能配置
      */
     async init() {
+        const generation = ++this.initGeneration;
+        const isStale = () => generation !== this.initGeneration;
         try {
             // 从pub-config接口获取配置
-            const config = await this.getConfigFromPubConfig();
+            const config = await this.getConfigFromPubConfig(isStale);
+            // 已有更新的初始化（如 saveConfig 后的重新拉取），丢弃旧结果
+            if (isStale()) return;
             if (config) {
                 this.currentFeatures = { ...config }; // 保存到内存
                 this.initialized = true;
@@ -83,9 +91,11 @@ class FeatureManager {
                 return;
             }
         } catch (error) {
+            if (isStale()) return;
             console.warn('从pub-config接口获取配置失败:', error);
         }
 
+        if (isStale()) return;
         // 获取失败：保留当前已有配置，不覆盖为默认全关；后续调用可重试
         this.fetchSucceeded = false;
         this.initialized = true;
@@ -103,7 +113,7 @@ class FeatureManager {
      * 从pub-config接口获取配置
      * 任何分支都必须 settle：成功 resolve features，失败 resolve null
      */
-    async getConfigFromPubConfig() {
+    async getConfigFromPubConfig(isStale) {
         return new Promise((resolve) => {
             let settled = false;
             let timer = null;
@@ -122,6 +132,11 @@ class FeatureManager {
             const handleResult = (result) => {
                 // 已结算（如超时后）不再处理晚到的响应，避免写缓存与内存配置不一致
                 if (settled) return;
+                // 已被更新代次取代的旧响应直接丢弃，避免覆盖新配置
+                if (typeof isStale === 'function' && isStale()) {
+                    finish(null);
+                    return;
+                }
                 // 检查返回结果的结构
                 if (result && result.status === 200) {
                     // 检查是否有data字段
@@ -242,7 +257,9 @@ class FeatureManager {
             this.saveConfigToAPI(config).catch(error => {
                 console.warn('保存配置到API失败:', error);
             }).finally(() => {
-                this.init()
+                // 作废在途初始化并重新拉取，避免旧请求晚到覆盖刚保存的配置
+                this.initPromise = null;
+                this.waitForInitialization();
             });
 
             // 触发配置变更事件
