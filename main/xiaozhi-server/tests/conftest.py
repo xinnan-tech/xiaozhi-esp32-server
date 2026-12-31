@@ -237,7 +237,6 @@ _MOCKED_MODULES: tuple[str, ...] = (
     "tencentcloud",
     "xunfei",
     "vosk",
-    "edge_tts",
     "elevenlabs",
     "mem0",
     "mem0ai",
@@ -304,6 +303,46 @@ class _ShimModule(types.ModuleType):
         return value
 
 
+# ---------------------------------------------------------------------------
+# edge_tts 专用桩
+# ---------------------------------------------------------------------------
+# edge_tts 不能走通用 shim，原因有二：
+# 1. 通用 _ShimModule 的属性访问返回 _RecordingShim —— 它不是 async iterable，
+#    core/providers/tts/edge.py 里的 ``async for chunk in communicate.stream()``
+#    会直接抛 TypeError。
+# 2. _MOCKED_MODULES 的通用逻辑在「真包已安装」时会跳过 shim，而 CI 的
+#    requirements.txt 里就装了 edge_tts==7.3.1 —— 于是测试会真连微软公网，
+#    既慢又会被限流，还让 CI 结果不稳定。
+# 所以这里无条件安装一个只会吐出固定假音频的桩，不发任何网络请求。
+_EDGE_TTS_FAKE_AUDIO: bytes = b"\x00" * 320  # 16kHz 单声道下约 10ms 静音
+
+
+def _build_edge_tts_shim() -> types.ModuleType:
+    """构造 edge_tts 的离线桩：产出确定性假音频块，不发网络请求。"""
+
+    class _FakeCommunicate:
+        """对应 edge_tts.Communicate —— 只保留 provider 实际用到的接口。"""
+
+        def __init__(self, text, *_args, **kwargs):
+            self.text = text
+            self.voice = kwargs.get("voice")
+            self.rate = kwargs.get("rate")
+            self.volume = kwargs.get("volume")
+            self.pitch = kwargs.get("pitch")
+
+        async def stream(self):
+            yield {"type": "audio", "data": _EDGE_TTS_FAKE_AUDIO}
+
+        async def save(self, path):
+            with open(path, "wb") as fp:
+                fp.write(_EDGE_TTS_FAKE_AUDIO)
+
+    module = types.ModuleType("edge_tts")
+    module.Communicate = _FakeCommunicate
+    module.__version__ = "mock"
+    return module
+
+
 def _install_mock_layer() -> None:
     """Insert PEP 562 shims for every third-party SDK in :data:`_MOCKED_MODULES`.
 
@@ -334,6 +373,10 @@ def _install_mock_layer() -> None:
         shim.exceptions = _ShimModule(f"{name}.exceptions")
         sys.modules[name] = shim
         sys.modules[f"{name}.exceptions"] = shim.exceptions
+
+    # edge_tts 走专用桩（见 _build_edge_tts_shim 的注释）：无条件替换，
+    # 不管本机/CI 有没有装真的 edge_tts，保证 mock 模式零网络请求。
+    sys.modules["edge_tts"] = _build_edge_tts_shim()
 
     # 短化 asyncio.sleep 避免重试循环拖时间。
     import asyncio
