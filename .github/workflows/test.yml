@@ -102,6 +102,21 @@ jobs:
         working-directory: main/manager-web
         run: |
           npm ci --no-audit --no-fund
+          npm run check:i18n
           npm run test:contract
           npm run test:unit
           npm run build
+
+  mobile:
+    name: uni-app (manager-mobile)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      # 这些快照测试只用 node 内置的 test runner 和 node:assert，不依赖 uni-app
+      # 那一整套依赖，所以这个 job 不做 install —— 跑得快，也不受依赖源波动影响。
+      - name: Run snapshot tests
+        working-directory: main/manager-mobile
+        run: npm run test:snapshot
