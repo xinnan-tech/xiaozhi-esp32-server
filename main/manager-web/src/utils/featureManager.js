@@ -65,7 +65,8 @@ class FeatureManager {
             });
         }
         await this.initPromise;
-        return this.initialized;
+        // 返回本次拉取是否成功，调用方据此区分成功与失败（initialized 仅表示流程已结束）
+        return this.fetchSucceeded;
     }
 
     /**
@@ -119,6 +120,8 @@ class FeatureManager {
             }, INIT_TIMEOUT_MS);
 
             const handleResult = (result) => {
+                // 已结算（如超时后）不再处理晚到的响应，避免写缓存与内存配置不一致
+                if (settled) return;
                 // 检查返回结果的结构
                 if (result && result.status === 200) {
                     // 检查是否有data字段
@@ -207,7 +210,8 @@ class FeatureManager {
 
             try {
                 Api.user.getPubConfig(handleResult, () => {
-                    // 失败回调（HTTP 非 200 或业务 code 非 0）必须 settle，否则初始化会永久挂起
+                    // 失败回调（业务 code 非 0 或静默刷新失败）必须 settle，否则初始化会永久挂起
+                    // HTTP 非 200 走 networkFail 重试链路，不会进入这里
                     console.warn('pub-config接口返回失败，保留当前配置');
                     finish(null);
                 });

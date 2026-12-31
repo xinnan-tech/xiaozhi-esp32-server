@@ -65,7 +65,7 @@ describe('featureManager 初始化健壮性', () => {
     vi.useRealTimers();
   });
 
-  it('请求永远不回调时也会在超时后结算，不会永久挂起', async () => {
+  it('请求永远不回调时也会在超时后结算为失败，不会永久挂起', async () => {
     getPubConfig.mockImplementation(() => {}); // 既不 success 也不 fail
     let resolved = false;
     const pending = featureManager.waitForInitialization().then(() => {
@@ -76,6 +76,30 @@ describe('featureManager 初始化健壮性', () => {
     expect(resolved).toBe(true);
     // 失败后允许下次调用重试
     expect(featureManager.initPromise).toBeNull();
+  });
+
+  it('初始化失败时 waitForInitialization 返回 false', async () => {
+    getPubConfig.mockImplementation(() => {});
+    const pending = featureManager.waitForInitialization();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(await pending).toBe(false);
+  });
+
+  it('超时后晚到的成功响应不会写入缓存，也不会改动内存配置', async () => {
+    let lateSuccess;
+    getPubConfig.mockImplementation((ok) => {
+      lateSuccess = ok;
+    });
+    const pending = featureManager.waitForInitialization();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(await pending).toBe(false);
+
+    const store = (await import('@/store')).default;
+    store.commit.mockClear();
+    lateSuccess(successBody());
+    expect(store.commit).not.toHaveBeenCalled();
+    expect(localStorage.getItem('pubConfig')).toBeNull();
+    expect(featureManager.getConfig().mcpAccessPoint).toBe(false);
   });
 
   it('业务失败（failCallback）时结算并保留可重试能力', async () => {
