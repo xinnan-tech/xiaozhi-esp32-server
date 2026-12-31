@@ -2,6 +2,9 @@
 import Api from "@/apis/api";
 import store from "@/store";
 
+// 单次拉取功能配置的最长等待时间，避免请求链路异常时 Promise 永久挂起
+const INIT_TIMEOUT_MS = 10000;
+
 class FeatureManager {
     constructor() {
         this.defaultFeatures = {
@@ -43,15 +46,23 @@ class FeatureManager {
         };
         this.currentFeatures = { ...this.defaultFeatures }; // 当前内存中的配置
         this.initialized = false;
+        this.fetchSucceeded = false;
         this.initPromise = null;
     }
 
     /**
      * 等待初始化完成
+     * 失败时也会结算，并释放缓存的 Promise，便于下次调用重新发起请求重试
      */
     async waitForInitialization() {
         if (!this.initPromise) {
-            this.initPromise = this.init();
+            const promise = this.init();
+            this.initPromise = promise;
+            promise.then(() => {
+                if (this.initPromise === promise && !this.fetchSucceeded) {
+                    this.initPromise = null;
+                }
+            });
         }
         await this.initPromise;
         return this.initialized;
@@ -67,14 +78,15 @@ class FeatureManager {
             if (config) {
                 this.currentFeatures = { ...config }; // 保存到内存
                 this.initialized = true;
+                this.fetchSucceeded = true;
                 return;
             }
         } catch (error) {
             console.warn('从pub-config接口获取配置失败:', error);
         }
 
-        // pub-config接口失败，使用默认配置
-        this.currentFeatures = { ...this.defaultFeatures }; // 保存默认配置到内存
+        // 获取失败：保留当前已有配置，不覆盖为默认全关；后续调用可重试
+        this.fetchSucceeded = false;
         this.initialized = true;
     }
 
@@ -88,11 +100,25 @@ class FeatureManager {
 
     /**
      * 从pub-config接口获取配置
+     * 任何分支都必须 settle：成功 resolve features，失败 resolve null
      */
     async getConfigFromPubConfig() {
         return new Promise((resolve) => {
-            // 直接调用pub-config接口获取配置
-            Api.user.getPubConfig((result) => {
+            let settled = false;
+            let timer = null;
+            const finish = (features) => {
+                if (settled) return;
+                settled = true;
+                if (timer) clearTimeout(timer);
+                resolve(features || null);
+            };
+
+            timer = setTimeout(() => {
+                console.warn('获取功能配置超时，稍后重试');
+                finish(null);
+            }, INIT_TIMEOUT_MS);
+
+            const handleResult = (result) => {
                 // 检查返回结果的结构
                 if (result && result.status === 200) {
                     // 检查是否有data字段
@@ -118,19 +144,20 @@ class FeatureManager {
                                             console.warn('配置中缺少knowledgeBase功能，合并默认配置');
                                             config.features = { ...this.defaultFeatures, ...config.features };
                                         }
-                                        resolve(config.features);
+                                        configCache.systemWebMenu = config;
+                                        this.updateConfigCache(configCache);
+                                        finish(config.features);
                                     } else {
-                                        console.warn('配置中缺少features对象，使用默认配置');
-                                        resolve(this.defaultFeatures);
+                                        console.warn('配置中缺少features对象，保留当前配置');
+                                        finish(null);
                                     }
-                                    configCache.systemWebMenu = config;
                                 } catch (error) {
                                     console.warn('处理systemWebMenu配置失败:', error);
-                                    resolve(null);
+                                    finish(null);
                                 }
                             } else {
-                                console.warn('接口返回code不为0或缺少必要数据，使用默认配置');
-                                resolve(null);
+                                console.warn('接口返回code不为0或缺少必要数据，保留当前配置');
+                                finish(null);
                             }
                         } else {
                             // 如果没有code字段，直接检查systemWebMenu
@@ -152,31 +179,42 @@ class FeatureManager {
                                             console.warn('配置中缺少knowledgeBase功能，合并默认配置');
                                             config.features = { ...this.defaultFeatures, ...config.features };
                                         }
-                                        resolve(config.features);
+                                        configCache.systemWebMenu = config;
+                                        this.updateConfigCache(configCache);
+                                        finish(config.features);
                                     } else {
-                                        console.warn('配置中缺少features对象，使用默认配置');
-                                        resolve(this.defaultFeatures);
+                                        console.warn('配置中缺少features对象，保留当前配置');
+                                        finish(null);
                                     }
-                                    configCache.systemWebMenu = config;
                                 } catch (error) {
                                     console.warn('处理systemWebMenu配置失败:', error);
-                                    resolve(null);
+                                    finish(null);
                                 }
                             } else {
-                                console.warn('接口返回缺少systemWebMenu数据，使用默认配置');
-                                resolve(null);
+                                console.warn('接口返回缺少systemWebMenu数据，保留当前配置');
+                                finish(null);
                             }
                         }
-                        this.updateConfigCache(configCache)
                     } else {
-                        console.warn('接口返回数据中缺少data字段，使用默认配置');
-                        resolve(null);
+                        console.warn('接口返回数据中缺少data字段，保留当前配置');
+                        finish(null);
                     }
                 } else {
-                    console.warn('pub-config接口调用失败，使用默认配置');
-                    resolve(null);
+                    console.warn('pub-config接口调用失败，保留当前配置');
+                    finish(null);
                 }
-            });
+            };
+
+            try {
+                Api.user.getPubConfig(handleResult, () => {
+                    // 失败回调（HTTP 非 200 或业务 code 非 0）必须 settle，否则初始化会永久挂起
+                    console.warn('pub-config接口返回失败，保留当前配置');
+                    finish(null);
+                });
+            } catch (error) {
+                console.warn('从pub-config接口获取配置失败:', error);
+                finish(null);
+            }
         });
     }
 
