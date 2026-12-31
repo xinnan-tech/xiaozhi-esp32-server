@@ -151,7 +151,15 @@ class MarkdownCleaner:
         (re.compile(r'\[(.*?)\]\(.*?\)'), r'\1'),  # 链接
         (re.compile(r'^\s*>+\s*', re.MULTILINE), ''),  # 引用
         (
-            re.compile(r'(?P<table_block>(?:^[^\n]*\|[^\n]*\n)+)', re.MULTILINE),
+            # 有分隔行的表格，末行可以没有换行符；其余情况每行都须以换行结尾
+            re.compile(
+                r'(?P<table_block>'
+                r'^[^|\n]*\|[^\n]*\n'
+                r'[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*'
+                r'(?:\n[^|\n]*\|[^\n]*)*(?:\n|\Z)'
+                r'|(?:^[^\n]*\|[^\n]*\n)+)',
+                re.MULTILINE,
+            ),
             _replace_table_block.__func__
         ),
         # 列表，排除 ** 形态

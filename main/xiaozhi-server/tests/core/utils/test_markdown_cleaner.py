@@ -101,3 +101,17 @@ def test_numbers_outside_thousands_groups_are_kept():
     assert MarkdownCleaner.clean_markdown("sensor_2_001") == "sensor_2_001"
     assert MarkdownCleaner.clean_markdown("v1_000") == "v1_000"
     assert MarkdownCleaner.clean_markdown("price_1_000") == "price_1_000"
+
+
+def test_last_table_row_without_newline_is_read_like_the_others():
+    table = "| 商品 | 价格 |\n| --- | --- |\n| 茶 | 5 |\n| 咖啡 | 8 |"
+    cleaned = MarkdownCleaner.clean_markdown(table)
+    assert cleaned.endswith("第 2 行：商品 = 咖啡, 价格 = 8")
+    assert cleaned == MarkdownCleaner.clean_markdown(table + "\n")
+
+
+def test_last_line_without_newline_is_kept_outside_a_table():
+    # 流式 TTS 按片段清理，片段可能跨行，但没有分隔行
+    assert MarkdownCleaner.clean_markdown("茶 | 咖啡") == "茶 | 咖啡"
+    assert MarkdownCleaner.clean_markdown(" |\n| 咖啡") == "| 咖啡"
+    assert MarkdownCleaner.clean_markdown("选 A | B\n或 C | D").endswith("或 C | D")
