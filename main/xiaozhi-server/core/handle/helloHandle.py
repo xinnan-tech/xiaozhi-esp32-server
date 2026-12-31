@@ -95,6 +95,7 @@ async def checkWakeupWords(conn: "ConnectionHandler", text):
     ]
 
     # 等待tts初始化，最多等待3秒
+    previous_id = conn.sentence_id
     start_time = time.time()
     while time.time() - start_time < 3:
         if conn.tts:
@@ -109,9 +110,17 @@ async def checkWakeupWords(conn: "ConnectionHandler", text):
     _, filtered_text = remove_punctuation_and_length(text)
     if filtered_text not in conn.config.get("wakeup_words"):
         return False
+    if previous_id != conn.sentence_id:
+        return True
+    # 先确定唤醒轮次，异步解码和后台收尾都不能认领后续轮次。
+    wake_id = uuid.uuid4().hex
+    conn.sentence_id = wake_id
+    conn.client_abort = False
 
     conn.just_woken_up = True
     await send_tts_message(conn, "start")
+    if conn.client_abort or conn.sentence_id != wake_id:
+        return True
 
     # 获取当前音色
     voice = getattr(conn.tts, "voice", "default")
@@ -130,18 +139,15 @@ async def checkWakeupWords(conn: "ConnectionHandler", text):
 
     # 按连接格式取帧：pcm 出 conn.sample_rate 裸流，opus 出 opus 帧
     audio_packets = await audio_to_conn_data(conn, response.get("file_path"))
-    # 播放唤醒词回复
-    conn.client_abort = False
-
-    # 将唤醒词回复视为新会话，生成新的 sentence_id，确保流控器重置
-    conn.sentence_id = str(uuid.uuid4().hex)
+    if conn.client_abort or conn.sentence_id != wake_id:
+        return True
 
     # 补充对话
     conn.dialogue.put(Message(role="assistant", content=response.get("text")))
     conn.logger.bind(tag=TAG).info(f"播放唤醒词回复: {response.get('text')}")
 
-    await sendAudioMessage(conn, SentenceType.FIRST, audio_packets, response.get("text"))
-    asyncio.create_task(_finish_wakeup_reply(conn))
+    await sendAudioMessage(conn, SentenceType.FIRST, audio_packets, response.get("text"), wake_id)
+    asyncio.create_task(_finish_wakeup_reply(conn, wake_id))
 
     # 检查是否需要更新唤醒词回复
     if time.time() - response.get("time", 0) > WAKEUP_CONFIG["refresh_time"]:
@@ -150,10 +156,10 @@ async def checkWakeupWords(conn: "ConnectionHandler", text):
     return True
 
 
-async def _finish_wakeup_reply(conn: "ConnectionHandler"):
+async def _finish_wakeup_reply(conn: "ConnectionHandler", wake_id: str):
     """音频发完后补 stop，不阻塞接收循环"""
     try:
-        await sendAudioMessage(conn, SentenceType.LAST, [], None)
+        await sendAudioMessage(conn, SentenceType.LAST, [], None, wake_id)
     except asyncio.CancelledError:
         raise
     except Exception as e:
