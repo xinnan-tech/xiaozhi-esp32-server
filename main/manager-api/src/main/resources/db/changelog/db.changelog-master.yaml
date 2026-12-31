@@ -803,6 +803,13 @@ databaseChangeLog:
             encoding: utf8
             path: classpath:db/changelog/202612081500.sql
   - changeSet:
+      id: 202612120600
+      author: gabsferreira
+      changes:
+        - sqlFile:
+            encoding: utf8
+            path: classpath:db/changelog/202612120600.sql
+  - changeSet:
       id: 202612241140
       author: RanChen
       changes:
