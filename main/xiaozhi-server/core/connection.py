@@ -45,6 +45,7 @@ from core.providers.tts.dto.dto import ContentType, TTSMessageDTO, SentenceType
 from config.logger import setup_logging, build_module_string, create_connection_logger
 from config.manage_api_client import DeviceNotFoundException, DeviceBindException, generate_and_save_chat_title
 from core.utils.prompt_manager import PromptManager
+from core.utils.voice_timing import timing_for
 from core.utils.voiceprint_provider import VoiceprintProvider, UNKNOWN_SPEAKER_NAME
 from core.utils.util import get_system_error_response
 from core.utils import textUtils
@@ -1230,6 +1231,9 @@ class ConnectionHandler:
         if self._turn_cancelled(current_sentence_id):
             return True
 
+        timing = timing_for(self, current_sentence_id)
+        if timing:
+            timing.mark("chat_start")
         if query is not None:
             self.logger.bind(tag=TAG).info(f"大模型收到用户消息: {query}")
 
@@ -1290,6 +1294,9 @@ class ConnectionHandler:
             if self._turn_cancelled(current_sentence_id):
                 return True
 
+            if timing:
+                timing.mark("llm_start")
+
             # 仅在该说话人首次出现时把身份注入 system，之后靠对话历史首轮保留，
             # 避免每轮在 system 重复出现名字诱导模型反复称呼
             speaker_for_system = None
@@ -1335,6 +1342,8 @@ class ConnectionHandler:
         except Exception as e:
             if self._turn_cancelled(current_sentence_id):
                 return True
+            if timing:
+                timing.mark("llm_init_failed", final=True)
             self.logger.bind(tag=TAG).error(f"LLM 处理出错 {query}: {e}")
             return None
 
@@ -1361,6 +1370,8 @@ class ConnectionHandler:
                         tool_call_flag = True
 
                     if tools_call is not None and len(tools_call) > 0:
+                        if timing:
+                            timing.mark("tool_delta")
                         tool_call_flag = True
                         self._merge_tool_calls(tool_calls_list, tools_call)
 
@@ -1379,6 +1390,8 @@ class ConnectionHandler:
                                     new_part = self._clean_response_garbage(new_part)
                                     if new_part:
                                         tc["_da_sent"] = safe_end
+                                        if timing and new_part.strip():
+                                            timing.mark("first_text")
                                         self.tts.tts_text_queue.put(
                                             TTSMessageDTO(
                                                 sentence_id=current_sentence_id,
@@ -1392,6 +1405,8 @@ class ConnectionHandler:
 
                 # 在llm回复中获取情绪表情，一轮对话只在开头获取一次
                 if emotion_flag and content is not None and content.strip():
+                    if timing and not tool_call_flag:
+                        timing.mark("first_text")
                     if (self.features or {}).get("emoji", True):
                         asyncio.run_coroutine_threadsafe(
                             textUtils.get_emotion(self, content),
@@ -1414,6 +1429,8 @@ class ConnectionHandler:
             if self._turn_cancelled(current_sentence_id):
                 return True
             self.logger.bind(tag=TAG).error(f"LLM stream processing error: {e}")
+            if timing:
+                timing.mark("llm_stream_error")
             self.tts.tts_text_queue.put(
                 TTSMessageDTO(
                     sentence_id=current_sentence_id,
