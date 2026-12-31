@@ -173,7 +173,7 @@ def test_cancel_during_memory_wait_is_preserved(monkeypatch):
     conn.memory = SimpleNamespace(query_memory=lambda query: None)
     conn.loop = None
 
-    def result():
+    def result(timeout=None):
         conn.client_abort = True
         return "memory"
 
@@ -522,3 +522,16 @@ def test_recursive_chat_without_turn_id_is_rejected():
     """depth>0 且未传 current_sentence_id：拒绝执行，不认领共享轮次。"""
     conn = _make_conn(["第一句。"])
     assert conn.chat("旧问题", depth=1) is None
+
+
+def test_memory_outage_still_reaches_llm():
+    conn = _make_conn(["继续回答"])
+    conn.memory = SimpleNamespace(query_memory=AsyncMock(side_effect=ConnectionError()))
+
+    async def run():
+        conn.loop = asyncio.get_running_loop()
+        await asyncio.to_thread(conn.chat, "问题", current_sentence_id="turn-1")
+
+    asyncio.run(run())
+    conn.memory.query_memory.assert_awaited_once_with("问题")
+    assert _sent_texts(conn) == ["继续回答"]
