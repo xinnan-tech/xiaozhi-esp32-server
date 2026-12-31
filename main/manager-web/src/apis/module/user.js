@@ -172,6 +172,13 @@ export default {
                 console.error('获取公共配置失败:', err);
                 RequestService.reAjaxFun(() => {
                     this.getPubConfig(callback, failCallback);
+                }, () => {
+                    // 重试耗尽后也必须通知调用方，避免初始化 Promise 永久挂起；
+                    // 同时清零全局计时，否则后续网络失败进入 reAjaxFun 时会直接放弃重试
+                    RequestService.clearRequestTime();
+                    if (failCallback) {
+                        failCallback(err);
+                    }
                 });
             }).send();
     },

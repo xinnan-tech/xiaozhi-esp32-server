@@ -152,8 +152,25 @@ function sendRequest() {
 
             // 剩 1h 内过期就先 silent refresh 再发，确保请求带新 token
             if (shouldRefresh()) {
-                triggerSilentRefresh().then(doSend).catch(() => {
-                    // 触发 refresh 后被拦截跳登录，这里什么都不用做
+                // 只对 triggerSilentRefresh 的 rejection 做刷新失败处理；
+                // doSend 自身的同步异常不能算作刷新失败
+                triggerSilentRefresh().then(doSend, (err) => {
+                    // refresh 失败时请求不会发出，必须结算等待中的请求，
+                    // 否则调用方（如 featureManager 初始化）的 Promise 会永久挂起。
+                    // 刷新失败不能交给 networkFail（会进入 reAjaxFun 用空 token 重试），
+                    // 没有 .fail 时直接提示并结束
+                    const info = {
+                        status: 401,
+                        data: {
+                            code: 401,
+                            msg: (err && err.message) || 'refresh token failed'
+                        }
+                    }
+                    if (this._failCallback) {
+                        this._failCallback(info)
+                    } else {
+                        showDanger(info.data.msg)
+                    }
                 })
             } else {
                 doSend()
@@ -245,19 +262,30 @@ function httpHandlerError(info, failCallback, networkFailCallback) {
 
 let requestTime = 0
 let reAjaxSec = 2
+// ajaxIndex 是 (now - requestTime) / 2s 的时间桶编号，不是重试次数；
+// 达到 10 个桶（约 20 秒）后放弃重试，reset 依赖 clearRequestTime
+const MAX_RETRY_TICKS = 10
 
-function reAjaxFun(fn) {
+/**
+ * 网络失败重试
+ * @param fn 下一次重试执行的函数
+ * @param gaveUpCallback 达到重试上限后回调，用于通知等待方结束，避免 Promise 永久挂起
+ */
+function reAjaxFun(fn, gaveUpCallback) {
     let nowTimeSec = new Date().getTime() / 1000
     if (requestTime === 0) {
         requestTime = nowTimeSec
     }
     let ajaxIndex = parseInt((nowTimeSec - requestTime) / reAjaxSec)
-    if (ajaxIndex > 10) {
+    if (ajaxIndex >= MAX_RETRY_TICKS) {
         showWarning('似乎无法连接服务器')
-    } else {
-        showWarning('正在连接服务器(' + ajaxIndex + ')')
+        if (typeof gaveUpCallback === 'function') {
+            gaveUpCallback()
+        }
+        return
     }
-    if (ajaxIndex < 10 && fn) {
+    showWarning('正在连接服务器(' + ajaxIndex + ')')
+    if (fn) {
         setTimeout(() => {
             fn()
         }, reAjaxSec * 1000)
