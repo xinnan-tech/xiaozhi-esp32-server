@@ -772,7 +772,9 @@ class TTSProviderBase(ABC):
 
             i += 1
 
-        return result, pending
+        # 调用方按列表逐项发送。只合并当前分片已确定的文字，不等待下个分片。
+        confirmed = "".join(result)
+        return ([confirmed] if confirmed else []), pending
 
     def reset_stream_state(self):
         """重置流式处理状态，用于会话开始时清理残留状态"""
@@ -780,3 +782,10 @@ class TTSProviderBase(ABC):
         # 清理编码器中未满一帧的PCM残留
         if getattr(self, "opus_encoder", None):
             self.opus_encoder.reset_state()
+
+    async def flush_pending_prefix(self, sentence_id):
+        """原样补发句尾残留的滑窗前缀，不再参与匹配"""
+        pending = self._pending_prefix
+        self._pending_prefix = ""
+        if pending:
+            await self.text_to_speak(pending, None, sentence_id, flush_pending=True)

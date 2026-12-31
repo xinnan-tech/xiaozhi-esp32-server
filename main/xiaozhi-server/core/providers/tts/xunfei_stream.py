@@ -213,13 +213,12 @@ class TTSProvider(TTSProviderBase):
                 if message.sentence_type == SentenceType.LAST:
                     try:
                         logger.bind(tag=TAG).debug("开始结束TTS会话...")
-                        # 句尾替换词滑窗残留补发
-                        if self._pending_prefix:
-                            future = asyncio.run_coroutine_threadsafe(
-                                self.text_to_speak(self._pending_prefix, None, message.sentence_id),
-                                loop=self.conn.loop,
-                            )
-                            future.result(timeout=self.tts_timeout)
+                        # 补发句尾滑窗残留
+                        future = asyncio.run_coroutine_threadsafe(
+                            self.flush_pending_prefix(message.sentence_id),
+                            loop=self.conn.loop,
+                        )
+                        future.result(timeout=self.tts_timeout)
                         if not self.activate_session:
                             # 本轮无文本，未开启会话，直接收尾
                             self._process_before_stop_play_files(message.sentence_id)
@@ -239,15 +238,17 @@ class TTSProvider(TTSProviderBase):
                     f"处理TTS文本失败: {str(e)}, 类型: {type(e).__name__}, 堆栈: {traceback.format_exc()}"
                 )
 
-    async def text_to_speak(self, text, _, sentence_id=None):
+    async def text_to_speak(self, text, _, sentence_id=None, *, flush_pending=False):
         """发送文本到TTS服务进行合成。sentence_id: 本段文本所属轮次。"""
         try:
-            filtered_text = MarkdownCleaner.clean_markdown(text)
+            filtered_text = text if flush_pending else MarkdownCleaner.clean_markdown(text)
 
             if filtered_text:
-                # 使用滑动窗口匹配处理跨分片的替换词
-                confirmed_texts, self._pending_prefix = self._match_stream_text(filtered_text)
-                confirmed_texts = [txt for txt in confirmed_texts if txt]
+                if flush_pending:
+                    confirmed_texts = [filtered_text]
+                else:
+                    # 使用滑动窗口匹配处理跨分片的替换词
+                    confirmed_texts, self._pending_prefix = self._match_stream_text(filtered_text)
                 if not confirmed_texts:
                     return
 
