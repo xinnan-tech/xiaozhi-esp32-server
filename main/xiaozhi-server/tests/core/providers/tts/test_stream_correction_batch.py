@@ -53,22 +53,42 @@ def test_one_send_per_confirmed_chunk(module, words, chunks, expected):
     assert provider._pending_prefix == ""
 
 
+@pytest.mark.parametrize("module", [huoshan_double_stream, aliyun_stream, alibl_stream, xunfei_stream])
+@pytest.mark.parametrize("words, pending_text, expected", [
+    (["重庆市|X"], "重庆", "重庆"),
+    (["重重|X"], "重", "重"),
+])
+def test_flush_pending_prefix_sends_raw_once(module, words, pending_text, expected):
+    provider = _provider(module, words)
+
+    async def run():
+        await provider.text_to_speak(pending_text, None, "turn")
+        assert provider.ws.send.await_count == 0
+        await provider.flush_pending_prefix("turn")
+        await provider.flush_pending_prefix("turn")
+
+    asyncio.run(run())
+    assert [_sent_text(module, call.args[0]) for call in provider.ws.send.await_args_list] == [expected]
+    assert provider._pending_prefix == ""
+
+
 @pytest.mark.parametrize("replace_turn", [False, True])
-def test_huoshan_first_chunk_prefix_survives_only_its_own_session(replace_turn):
+def test_huoshan_start_session_keeps_sliding_window(replace_turn):
+    """开会话不清纠音滑窗,前缀跨会话首片保留。"""
     provider = _provider(huoshan_double_stream, ["重庆|重庆市"])
     provider.activate_session = False
 
     async def start(turn):
-        provider.reset_stream_state()
         provider.activate_session = True
+        provider.current_sentence_id = turn
         if replace_turn:
             provider.conn.sentence_id = "next"
 
     provider.start_session = start
     asyncio.run(provider.text_to_speak("去重", None, "turn"))
+
+    assert provider._pending_prefix == "重"
     if replace_turn:
         provider.ws.send.assert_not_awaited()
-        assert provider._pending_prefix == ""
     else:
-        assert provider._pending_prefix == "重"
         provider.ws.send.assert_awaited_once()

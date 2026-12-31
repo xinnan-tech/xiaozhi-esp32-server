@@ -9,7 +9,7 @@ from unittest.mock import Mock, AsyncMock
 import pytest
 
 from core.providers.tts import huoshan_double_stream as huoshan
-from core.providers.tts.dto.dto import SentenceType
+from core.providers.tts.dto.dto import ContentType, SentenceType, TTSMessageDTO
 from core.providers.llm.openai.openai import LLMProvider
 from core.handle.sendAudioHandle import sendAudioMessage, _start_background_sender
 
@@ -48,8 +48,8 @@ def test_huoshan_encoding_callback_keeps_original_turn(resource_type, switch_tur
     assert provider._sentence_text_map["B"] == "new subtitle"
 
 
-def test_huoshan_start_session_cancels_monitor_before_reset():
-    """start_session 必须先停旧监听任务、再复位流状态，顺序不能反。"""
+def test_huoshan_start_session_does_not_reset_stream_state():
+    """start_session 不复位流状态。"""
     provider = huoshan.TTSProvider.__new__(huoshan.TTSProvider)
     provider.conn = SimpleNamespace(sentence_id="B", client_abort=False)
     provider.current_sentence_id = "A"
@@ -72,9 +72,58 @@ def test_huoshan_start_session_cancels_monitor_before_reset():
 
     asyncio.run(provider.start_session("B"))
 
-    assert order == ["cancel", "reset"]
+    assert order == ["cancel"]
     assert provider.current_sentence_id == "B"
     assert provider._sentence_text_map == {"B": "new"}
+
+
+def test_huoshan_first_message_resets_state_after_stopping_old_listener():
+    """轮次首条消息先停旧监听、再复位流状态，顺序不能反。"""
+    loop = asyncio.new_event_loop()
+    loop_thread = threading.Thread(target=loop.run_forever, daemon=True)
+    loop_thread.start()
+    order = []
+
+    provider = huoshan.TTSProvider.__new__(huoshan.TTSProvider)
+    provider.conn = SimpleNamespace(
+        sentence_id="A",
+        client_abort=False,
+        stop_event=threading.Event(),
+        loop=loop,
+    )
+    provider.current_sentence_id = "A"
+    provider.tts_text_queue = queue.Queue()
+    provider.tts_text_queue.put(
+        TTSMessageDTO(
+            sentence_id="A",
+            sentence_type=SentenceType.FIRST,
+            content_type=ContentType.ACTION,
+        )
+    )
+    provider.activate_session = True
+    provider.tts_timeout = 5
+    provider.before_stop_play_files = []
+
+    async def close():
+        order.append("close")
+
+    async def ensure_connection(prepare_for=None):
+        order.append("ensure")
+        provider.conn.stop_event.set()
+
+    provider.close = close
+    provider._ensure_connection = ensure_connection
+    provider.reset_stream_state = lambda: order.append("reset")
+
+    worker = threading.Thread(target=provider.tts_text_priority_thread, daemon=True)
+    worker.start()
+    worker.join(timeout=10)
+    loop.call_soon_threadsafe(loop.stop)
+    loop_thread.join(timeout=5)
+    loop.close()
+
+    assert not worker.is_alive()
+    assert order == ["close", "reset", "ensure"]
 
 
 def test_huoshan_reused_connection_restarts_monitor_task():

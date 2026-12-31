@@ -782,3 +782,10 @@ class TTSProviderBase(ABC):
         # 清理编码器中未满一帧的PCM残留
         if getattr(self, "opus_encoder", None):
             self.opus_encoder.reset_state()
+
+    async def flush_pending_prefix(self, sentence_id):
+        """原样补发句尾残留的滑窗前缀，不再参与匹配"""
+        pending = self._pending_prefix
+        self._pending_prefix = ""
+        if pending:
+            await self.text_to_speak(pending, None, sentence_id, flush_pending=True)

@@ -333,7 +333,7 @@ class TTSProvider(TTSProviderBase):
                                 loop=self.conn.loop,
                             )
                             future.result(timeout=self.tts_timeout)
-                        # 旧监听任务已停，再复位共享编码器
+                        # 复位本轮流状态与编码器
                         self.reset_stream_state()
                         future = asyncio.run_coroutine_threadsafe(
                             self._ensure_connection(prepare_for=message.sentence_id),
@@ -370,15 +370,12 @@ class TTSProvider(TTSProviderBase):
                 if message.sentence_type == SentenceType.LAST:
                     try:
                         logger.bind(tag=TAG).debug("开始结束TTS会话...")
-                        # 句尾替换词滑窗残留补发
-                        if self._pending_prefix:
-                            future = asyncio.run_coroutine_threadsafe(
-                                self.text_to_speak(
-                                    self._pending_prefix, None, message.sentence_id
-                                ),
-                                loop=self.conn.loop,
-                            )
-                            future.result(timeout=self.tts_timeout)
+                        # 补发句尾滑窗残留
+                        future = asyncio.run_coroutine_threadsafe(
+                            self.flush_pending_prefix(message.sentence_id),
+                            loop=self.conn.loop,
+                        )
+                        future.result(timeout=self.tts_timeout)
                         if self.activate_session:
                             # 结束会话；LAST 与连接释放由监听任务在 SessionFinished 后处理
                             future = asyncio.run_coroutine_threadsafe(
@@ -407,7 +404,7 @@ class TTSProvider(TTSProviderBase):
                 )
                 continue
 
-    async def text_to_speak(self, text, _, sentence_id=None):
+    async def text_to_speak(self, text, _, sentence_id=None, *, flush_pending=False):
         """发送文本到TTS服务"""
         if sentence_id is None:
             sentence_id = getattr(self, "current_sentence_id", None)
@@ -415,13 +412,15 @@ class TTSProvider(TTSProviderBase):
             return
         try:
             #  过滤Markdown
-            filtered_text = MarkdownCleaner.clean_markdown(text)
+            filtered_text = text if flush_pending else MarkdownCleaner.clean_markdown(text)
 
             if filtered_text:
-                # 使用滑动窗口匹配处理跨分片的替换词
-                confirmed_texts, pending = self._match_stream_text(filtered_text)
+                if flush_pending:
+                    confirmed_texts = [filtered_text]
+                else:
+                    # 使用滑动窗口匹配处理跨分片的替换词
+                    confirmed_texts, self._pending_prefix = self._match_stream_text(filtered_text)
                 if not confirmed_texts:
-                    self._pending_prefix = pending
                     return
 
                 # 有文本时才开启会话
@@ -431,8 +430,6 @@ class TTSProvider(TTSProviderBase):
                     if not self.is_turn_active(sentence_id):
                         return
 
-                # start_session 会重置滑窗；确认仍是本轮后再保存首片末尾的前缀。
-                self._pending_prefix = pending
                 # 发送每个确定的文本片段
                 for txt in confirmed_texts:
                     if self.ws:
@@ -480,7 +477,6 @@ class TTSProvider(TTSProviderBase):
             if previous_sentence_id and previous_sentence_id != session_id:
                 self.clear_tts_text(previous_sentence_id)
             self.current_sentence_id = session_id
-            self.reset_stream_state()
 
             # 上个会话处于激活状态时关闭上个连接新建链接
             if self.activate_session:
