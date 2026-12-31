@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ChatBuddy Agent 三大功能 — 架構圖（設計 v1.0）</title>
+<style>
+  :root{--bg:#0e1116;--panel:#161b23;--line:#2a3340;--txt:#e6edf3;--mut:#93a1b1;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--acc:#58a6ff;--new:#a371f7;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.5 -apple-system,"PingFang HK","Noto Sans HK",Arial,sans-serif}
+  header{padding:20px 24px;border-bottom:1px solid var(--line)}
+  h1{font-size:18px;margin:0 0 4px}
+  header p{margin:0;color:var(--mut);font-size:12px}
+  main{padding:20px 24px;max-width:1180px;margin:0 auto}
+  .row{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;flex:1;min-width:220px}
+  .box h3{margin:0 0 6px;font-size:13px;display:flex;align-items:center;gap:6px}
+  .tag{font-size:10px;border-radius:20px;padding:1px 7px;border:1px solid}
+  .t-exist{color:var(--ok);border-color:var(--ok)}
+  .t-new{color:var(--new);border-color:var(--new)}
+  .t-bad{color:var(--bad);border-color:var(--bad)}
+  .box ul{margin:6px 0 0 16px;padding:0;color:var(--mut);font-size:12px}
+  .box li{margin:2px 0}
+  .flow{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:12px;margin:2px 0 14px;flex-wrap:wrap}
+  .chip{border:1px solid var(--line);border-radius:6px;padding:3px 8px;background:#10151c;color:var(--txt)}
+  .arrow{color:var(--acc)}
+  h2{font-size:14px;margin:22px 0 8px;color:var(--acc)}
+  table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+  th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+  th{background:#10151c;color:var(--mut);font-weight:600}
+  code{color:#79c0ff;font-size:11.5px}
+  .small{color:var(--mut);font-size:11.5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>ChatBuddy Agent 三大功能 — 架構圖（設計 v1.0 · 2026-12-31）</h1>
+  <p>① 知識庫 RAG + LLM Wiki　② 客戶 Context（每個 agent = 一位社工）　③ 通知 SMS / WhatsApp / Email / Push　｜　只設計，未寫程</p>
+</header>
+<main>
+
+<h2>現有平台（實測 2026-12-31）</h2>
+<div class="row">
+  <div class="box"><h3>裝置層 <span class="tag t-exist">現有</span></h3>
+    <ul><li>ESP32（esp-vocat / 4.3C…）</li><li>PWA（SiteBuddy）</li></ul></div>
+  <div class="box"><h3>xiaozhi-server :8101 <span class="tag t-exist">現有</span></h3>
+    <ul><li>WS /xiaozhi/v1/、ASR、LLM、TTS</li><li>context_provider.py（GET provider URL → prompt）</li><li>search_from_ragflow.py（全局、註釋狀態）</li></ul></div>
+  <div class="box"><h3>manager-api / 智控台 :8102 <span class="tag t-exist">現有</span></h3>
+    <ul><li>ai_agent / ai_agent_template</li><li>/datasets REST（RAGFlow adapter）</li><li>ai_agent_context_provider</li></ul></div>
+  <div class="box"><h3>RAGFlow :9380 <span class="tag t-exist">現有</span></h3>
+    <ul><li>ai_rag_dataset / documents</li></ul></div>
+  <div class="box"><h3>GuidePro（W-0631）<span class="tag t-exist">現有</span></h3>
+    <ul><li>platform :8000（cases / consents / audit）</li><li>crisis :8001（notification stub）</li><li>voice :8002 · rag :8003 · device :8004</li></ul></div>
+</div>
+
+<h2>Feature 1 — 知識庫（RAG + LLM Wiki）</h2>
+<div class="flow">
+  <span class="chip">user turn</span><span class="arrow">→</span>
+  <span class="chip">xiaozhi-server</span><span class="arrow">→</span>
+  <span class="chip">cb_agent_knowledge 綁定</span><span class="arrow">→</span>
+  <span class="chip">RAGFlow retrieval / wiki search (approved only)</span><span class="arrow">→</span>
+  <span class="chip">top-k ≤4 注入 prompt</span><span class="arrow">→</span>
+  <span class="chip">cb_knowledge_trace</span>
+</div>
+<div class="row">
+  <div class="box"><h3>新表 <span class="tag t-new">新</span></h3>
+    <ul><li><code>cb_wiki_space / page / page_ver</code></li><li><code>cb_agent_knowledge</code>（agent 或 template 繼承）</li><li><code>cb_knowledge_trace</code></li></ul></div>
+  <div class="box"><h3>規則</h3>
+    <ul><li>只准 status=approved 入 prompt</li><li>pinned ≤600 tokens；retrieved ≤1200</li><li>0 命中 → 固定 fallback 句</li><li>W-0631：改接 GuidePro :8003</li></ul></div>
+  <div class="box"><h3>智控台 <span class="tag t-new">新</span></h3>
+    <ul><li>Agent 頁「知識庫」tab</li><li>Wiki 編輯 + 版本 diff + 審批</li></ul></div>
+</div>
+
+<h2>Feature 2 — 客戶 Context（每個 agent = 一位社工）</h2>
+<div class="flow">
+  <span class="chip">session 開始</span><span class="arrow">→</span>
+  <span class="chip">device-id → agent → case</span><span class="arrow">→</span>
+  <span class="chip">ProjectionBuilder（allowlist + consent + ≤400 tokens）</span><span class="arrow">→</span>
+  <span class="chip">prompt bullet</span><span class="arrow">→</span>
+  <span class="chip">cb_context_access（hash）</span>
+</div>
+<div class="row">
+  <div class="box"><h3>新表 <span class="tag t-new">新</span></h3>
+    <ul><li><code>cb_agent_case</code>（agent ↔ case 1:1）</li><li><code>cb_client_context</code>（JSON，版本化）</li><li><code>cb_context_access</code></li><li><code>cb_notify_recipient</code></li></ul></div>
+  <div class="box"><h3>敏感度</h3>
+    <ul><li><b>public</b>：稱呼、語言、年齡段 → 可入</li><li><b>clinical</b>：病歷、藥、過敏、溝通風格 → 要 consent</li><li><b>restricted</b>：風險旗標、緊急聯絡 → <b>永不入 prompt</b></li></ul></div>
+  <div class="box"><h3>W-0631 邊界</h3>
+    <ul><li>GuidePro = system of record</li><li>ChatBuddy 只存 projection cache（無電話/地址/ID）</li><li>consent withdrawn → 下個 session 即剔除</li></ul></div>
+</div>
+
+<h2>Feature 3 — 通知（chatbuddy-notify :8104，只綁 127.0.0.1）</h2>
+<div class="flow">
+  <span class="chip">crisis :8001 / 定時 / tool notify_caregiver</span><span class="arrow">→</span>
+  <span class="chip">POST /events</span><span class="arrow">→</span>
+  <span class="chip">policy：consent · quiet hours · rate limit · dedupe</span><span class="arrow">→</span>
+  <span class="chip">outbox</span><span class="arrow">→</span>
+  <span class="chip">SMS / WhatsApp / Email / Push / In-app</span><span class="arrow">→</span>
+  <span class="chip">delivery + ack（5 分鐘升級）</span>
+</div>
+<div class="row">
+  <div class="box"><h3>渠道 <span class="tag t-new">新</span></h3>
+    <ul><li>SMS — Twilio / 本地 gateway</li><li>WhatsApp — Meta Cloud API（UTILITY template）</li><li>Email — SMTP / SES</li><li>Push — Web Push (PWA)</li><li>In-app — 智控台通知中心</li></ul></div>
+  <div class="box"><h3>新表 <span class="tag t-new">新</span></h3>
+    <ul><li><code>cb_notify_event / outbox / delivery / ack</code></li><li><code>cb_notify_template</code></li></ul></div>
+  <div class="box"><h3>紅線</h3>
+    <ul><li>危機通知只含 case_ref / severity / 時間 / 熱線</li><li><b>永不</b>含對話轉錄</li><li>無 consent → suppressed</li><li>未經用戶確認 → 唔發</li></ul></div>
+</div>
+
+<h2>里程碑</h2>
+<table>
+  <tr><th>期</th><th>內容</th><th>估人日</th><th>驗收</th></tr>
+  <tr><td>M1</td><td>知識庫：綁定 + per-agent 檢索 + trace + Wiki 審批 + UI</td><td>8–11</td><td>AC-K1..K8</td></tr>
+  <tr><td>M2</td><td>客戶 Context：case + projection + access log + UI</td><td>6–9</td><td>AC-C1..C7</td></tr>
+  <tr><td>M3</td><td>通知服務 + 5 渠道 + policy + 通知中心</td><td>9–13</td><td>AC-N1..N8</td></tr>
+  <tr><td>M4</td><td>W-0631 連接器（GuidePro RAG :8003 / context sync / crisis :8001）</td><td>4–6</td><td>mock 全綠</td></tr>
+</table>
+<p class="small">總計約 27–39 人日。全部跟 feature flag（<code>cb.feature.*</code>，預設 false）。詳情見兩份 MD 文件。</p>
+
+</main>
+</body>
+</html>

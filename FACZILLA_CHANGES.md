@@ -4,6 +4,27 @@ This document tracks all custom modifications made to the upstream xiaozhi-esp32
 
 ---
 
+## Release v0.6.0 — Agent Knowledge Base / Client Context / Notification (design, 2026-12-31)
+
+Design-only release: three new ChatBuddy agent capabilities approved by David (2026-12-31, "All approved").
+No runtime code changes in this release; the implementation work packages are in the AI-coder action plan.
+
+| Capability | Design summary |
+|---|---|
+| 1. Agent knowledge base (RAG + LLM Wiki) | Per-agent/per-template binding to RAG datasets and an approval-gated wiki (`cb_wiki_*`, `cb_agent_knowledge`, `cb_knowledge_trace`); automatic retrieval (top-k <= 4, pinned <= 600 tokens, retrieved <= 1200 tokens) injected into the system prompt with citations; approved-only content; grounding fallback when no chunk passes `min_score` |
+| 2. Agent client context (one agent per case) | `cb_agent_case` (agent <-> case 1:1) + versioned `cb_client_context` JSON + `cb_context_access` audit; field sensitivity (public / clinical->needs consent / restricted->never in prompt); projection <= 400 tokens; GuidePro stays the system of record in W-0631 mode |
+| 3. Agent notifications (SMS / WhatsApp / Email / Push) | New `chatbuddy-notify` service on 127.0.0.1:8104; events -> policy (consent, quiet hours 22:00-08:00 HKT, 3/day rate limit, 10-min dedupe, retry backoff, 5-min ack escalation) -> outbox -> channel adapters; crisis notifications carry metadata only (case ref, severity, time, helplines), never transcripts |
+
+Files added:
+
+- `docs/design/chatbuddy-agent-features-2026-12-31/01-design-chatbuddy-agent-kb-context-notify.md` — full design (data model, flows, acceptance criteria)
+- `docs/design/chatbuddy-agent-features-2026-12-31/02-ai-coder-action-plan.md` — work packages WP-1.0..WP-4.3, milestones M1-M4 (27-39 person-days), guardrails
+- `docs/design/chatbuddy-agent-features-2026-12-31/chatbuddy-agent-features-architecture.html` — architecture diagram
+
+Milestones: M1 knowledge base -> M2 client context -> M3 notifications -> M4 W-0631 connectors, all behind feature flags `cb.feature.knowledge` / `cb.feature.context` / `cb.feature.notify` (default off).
+
+---
+
 ## Summary
 
 | File | Change Type | Description |
