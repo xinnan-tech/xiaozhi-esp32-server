@@ -98,11 +98,17 @@ async def process_intent_result(
             if function_name == "continue_chat":
                 return False
 
+            # STT 返回后不能清掉刚到达的新打断，排队和读流期间沿用本轮 ID。
+            sentence_id = conn.sentence_id
+            conn.client_abort = False
             if function_name == "result_for_context":
                 await send_stt_message(conn, original_text)
-                conn.client_abort = False
+                if conn._turn_cancelled(sentence_id):
+                    return True
 
                 def process_context_result():
+                    if conn._turn_cancelled(sentence_id):
+                        return
                     conn.dialogue.put(Message(role="user", content=original_text))
 
                     from core.utils.current_time import get_current_time_info
@@ -128,7 +134,7 @@ async def process_intent_result(
                         conn.logger.bind(tag=TAG).error(f"LLM生成回复失败: {e}")
                         response = None
                     if response:
-                        speak_txt(conn, response)
+                        speak_txt(conn, response, sentence_id)
 
                 conn.executor.submit(process_context_result)
                 return True
@@ -149,7 +155,8 @@ async def process_intent_result(
             }
 
             await send_stt_message(conn, original_text)
-            conn.client_abort = False
+            if conn._turn_cancelled(sentence_id):
+                return True
 
             # 准备工具调用参数
             tool_input = {}
@@ -164,6 +171,8 @@ async def process_intent_result(
 
             # 使用executor执行函数调用和结果处理
             def process_function_call():
+                if conn._turn_cancelled(sentence_id):
+                    return
                 conn.dialogue.put(Message(role="user", content=original_text))
                 
                 # 工具调用超时时间
@@ -186,10 +195,13 @@ async def process_intent_result(
                 if result:
                     enqueue_tool_report(conn, function_name, tool_input, str(result.result) if result.result else None, report_tool_call=False)
 
+                    # 已执行的工具照常上报，但过期结果不再触发模型或播报。
+                    if conn._turn_cancelled(sentence_id):
+                        return
                     if result.action == Action.RESPONSE:  # 直接回复前端
                         text = result.response
                         if text is not None:
-                            speak_txt(conn, text)
+                            speak_txt(conn, text, sentence_id)
                     elif result.action == Action.REQLLM:  # 调用函数后再请求llm生成回复
                         text = result.result
                         conn.dialogue.put(Message(role="tool", content=text))
@@ -204,14 +216,14 @@ async def process_intent_result(
                             llm_result = text
                         if llm_result is None:
                             llm_result = text
-                        speak_txt(conn, llm_result)
+                        speak_txt(conn, llm_result, sentence_id)
                     elif (
                         result.action == Action.NOTFOUND
                         or result.action == Action.ERROR
                     ):
                         text = result.response if result.response else result.result
                         if text is not None:
-                            speak_txt(conn, text)
+                            speak_txt(conn, text, sentence_id)
                     elif function_name != "play_music":
                         # For backward compatibility with original code
                         # 获取当前最新的文本索引
@@ -219,7 +231,7 @@ async def process_intent_result(
                         if text is None:
                             text = result.result
                         if text is not None:
-                            speak_txt(conn, text)
+                            speak_txt(conn, text, sentence_id)
 
             # 将函数执行放在线程池中
             conn.executor.submit(process_function_call)
@@ -230,23 +242,28 @@ async def process_intent_result(
         return False
 
 
-def speak_txt(conn: "ConnectionHandler", text):
+def speak_txt(conn: "ConnectionHandler", text, sentence_id):
+    if conn._turn_cancelled(sentence_id):
+        return
     # 记录文本到 sentence_id 映射
-    conn.tts.store_tts_text(conn.sentence_id, text)
+    conn.tts.store_tts_text(sentence_id, text)
 
     conn.tts.tts_text_queue.put(
         TTSMessageDTO(
-            sentence_id=conn.sentence_id,
+            sentence_id=sentence_id,
             sentence_type=SentenceType.FIRST,
             content_type=ContentType.ACTION,
         )
     )
-    conn.tts.tts_one_sentence(conn, ContentType.TEXT, content_detail=text)
+    conn.tts.tts_one_sentence(
+        conn, ContentType.TEXT, content_detail=text, sentence_id=sentence_id
+    )
     conn.tts.tts_text_queue.put(
         TTSMessageDTO(
-            sentence_id=conn.sentence_id,
+            sentence_id=sentence_id,
             sentence_type=SentenceType.LAST,
             content_type=ContentType.ACTION,
         )
     )
-    conn.dialogue.put(Message(role="assistant", content=text))
+    if not conn._turn_cancelled(sentence_id):
+        conn.dialogue.put(Message(role="assistant", content=text))
