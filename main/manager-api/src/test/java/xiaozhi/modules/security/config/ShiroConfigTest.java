@@ -25,7 +25,7 @@ class ShiroConfigTest {
     void beanPostProcessorFactoriesDoNotInstantiateShiroConfigOrBusinessDependenciesEarly() throws Exception {
         Method lifecycleFactory = ShiroConfig.class.getDeclaredMethod("lifecycleBeanPostProcessor");
         Method filterFactory = ShiroConfig.class.getDeclaredMethod(
-                "shirFilter", WebSecurityManager.class, SysParamsService.class);
+                "shirFilter", WebSecurityManager.class, SysParamsService.class, String.class);
 
         assertTrue(Modifier.isStatic(lifecycleFactory.getModifiers()));
         assertTrue(BeanPostProcessor.class.isAssignableFrom(ShiroFilterFactoryBean.class));

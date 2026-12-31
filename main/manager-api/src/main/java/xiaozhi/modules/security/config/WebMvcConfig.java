@@ -7,6 +7,7 @@ import java.util.TimeZone;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.converter.ByteArrayHttpMessageConverter;
@@ -32,15 +33,27 @@ import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateSerializer;
 import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateTimeSerializer;
 import com.fasterxml.jackson.datatype.jsr310.ser.LocalTimeSerializer;
 
+import xiaozhi.common.utils.CorsUtils;
 import xiaozhi.common.utils.DateUtils;
 
 @Configuration
 public class WebMvcConfig implements WebMvcConfigurer {
 
+    /**
+     * 跨域来源白名单，逗号分隔。留空表示不放行任何跨域来源。
+     */
+    @Value("${cors.allowed-origins:}")
+    private String corsAllowedOrigins;
+
     @Override
     public void addCorsMappings(CorsRegistry registry) {
+        List<String> allowedOrigins = CorsUtils.parseAllowedOrigins(corsAllowedOrigins);
+        if (allowedOrigins.isEmpty()) {
+            // 未配置白名单时不放行任何跨域来源：智控台与 API 通常同源部署
+            return;
+        }
         registry.addMapping("/**")
-                .allowedOriginPatterns("*")
+                .allowedOrigins(allowedOrigins.toArray(new String[0]))
                 .allowCredentials(true)
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .maxAge(3600);
