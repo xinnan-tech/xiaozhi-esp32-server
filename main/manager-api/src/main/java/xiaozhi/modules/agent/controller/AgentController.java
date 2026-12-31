@@ -78,7 +78,7 @@ public class AgentController {
         if (StringUtils.isBlank(agentId)) {
             throw new RenException(ErrorCode.AGENT_NOT_FOUND);
         }
-        agentService.getAgentById(agentId);
+        agentService.getAgentByIdForServerAccess(agentId);
         return agentId;
     }
 

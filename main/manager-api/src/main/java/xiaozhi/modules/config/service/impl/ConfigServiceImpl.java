@@ -137,7 +137,7 @@ public class ConfigServiceImpl implements ConfigService {
         }
 
         // 获取智能体信息
-        AgentEntity agent = agentService.getAgentById(device.getAgentId());
+        AgentEntity agent = agentService.getAgentByIdForServerAccess(device.getAgentId());
         if (agent == null) {
             throw new RenException(ErrorCode.AGENT_NOT_FOUND);
         }

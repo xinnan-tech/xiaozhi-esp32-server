@@ -83,7 +83,7 @@ class ConfigServiceImplGetAgentModelsDisabledToolsTest {
         DeviceEntity device = new DeviceEntity();
         device.setAgentId(AGENT_ID);
         when(deviceService.getDeviceByMacAddress(MAC)).thenReturn(device);
-        when(agentService.getAgentById(AGENT_ID)).thenReturn(agent);
+        when(agentService.getAgentByIdForServerAccess(AGENT_ID)).thenReturn(agent);
         when(sysParamsService.getValue("device_max_output_size", true)).thenReturn("500");
         when(sysParamsService.getValue(Constant.SERVER_VOICE_PRINT, true)).thenReturn("null");
         when(agentMcpAccessPointService.getAgentMcpAccessAddress(AGENT_ID))

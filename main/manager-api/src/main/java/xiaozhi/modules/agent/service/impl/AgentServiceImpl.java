@@ -90,13 +90,26 @@ public class AgentServiceImpl extends BaseServiceImpl<AgentDao, AgentEntity> imp
     }
 
     @Override
-    public AgentInfoVO getAgentById(String id) {
+    public AgentInfoVO getAgentByIdForServerAccess(String id) {
+        return loadAgentInfo(id);
+    }
+
+    @Override
+    public AgentInfoVO getAgentById(String id, Long userId) {
+        AgentInfoVO agent = loadAgentInfo(id);
+        requireAgentPermission(agent, userId);
+        return agent;
+    }
+
+    /**
+     * 查询智能体详情并补齐关联配置，**不做归属校验**。
+     */
+    private AgentInfoVO loadAgentInfo(String id) {
         AgentInfoVO agent = agentDao.selectAgentInfoById(id);
 
         if (agent == null) {
             throw new RenException(ErrorCode.AGENT_NOT_FOUND);
         }
-        requireCurrentUserPermissionIfPresent(agent);
 
         if (agent.getMemModelId() != null && agent.getMemModelId().equals(Constant.MEMORY_NO_MEM)) {
             agent.setChatHistoryConf(Constant.ChatHistoryConfEnum.IGNORE.getCode());
@@ -117,13 +130,6 @@ public class AgentServiceImpl extends BaseServiceImpl<AgentDao, AgentEntity> imp
         agent.setCurrentVersionNo(agentSnapshotService.getCurrentVersionNo(id));
 
         // 无需额外查询插件列表，已通过SQL查询出来
-        return agent;
-    }
-
-    @Override
-    public AgentInfoVO getAgentById(String id, Long userId) {
-        AgentInfoVO agent = getAgentById(id);
-        requireAgentPermission(agent, userId);
         return agent;
     }
 
@@ -375,7 +381,7 @@ public class AgentServiceImpl extends BaseServiceImpl<AgentDao, AgentEntity> imp
         }
 
         // 锁定后查询现有实体和关联配置
-        AgentEntity existingEntity = this.getAgentById(agentId);
+        AgentEntity existingEntity = this.getAgentByIdForServerAccess(agentId);
         if (createSnapshot) {
             int currentVersionNo = agentSnapshotService.getCurrentVersionNo(agentId);
             agentSnapshotService.createSnapshot(agentId, currentVersionNo == 0 ? "initial" : "current");
