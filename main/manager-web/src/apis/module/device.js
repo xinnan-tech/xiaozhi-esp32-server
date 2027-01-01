@@ -86,7 +86,7 @@ export default {
             })
             .networkFail((err) => {
                 console.error('更新OTA状态失败:', err)
-                this.$message.error(err.msg || '更新OTA状态失败')
+                this.$message.error(err.msg || this.$t('device.updateOtaStatusFailed'))
                 RequestService.reAjaxFun(() => {
                     this.updateDeviceInfo(id, payload, callback, failCallback)
                 })

@@ -1,6 +1,6 @@
 <template>
   <CustomDialog
-    :title="title"
+    :title="title || $t('voicePrintDialog.addSpeaker')"
     :visible.sync="innerVisible"
     :confirm-loading="saving"
     width="600px"
@@ -41,7 +41,7 @@ export default {
   props: {
     title: {
       type: String,
-      default: '添加说话人'
+      default: ''
     },
     visible: {
       type: Boolean,
@@ -70,13 +70,13 @@ export default {
       ],
       rules: {
         introduce: [
-          { required: true, message: '请输入描述', trigger: "blur" }
+          { required: true, message: this.$t('voicePrintDialog.introduceRequired'), trigger: "blur" }
         ],
         sourceName: [
-          { required: true, message: '请输入名称', trigger: "blur" }
+          { required: true, message: this.$t('voicePrintDialog.nameRequired'), trigger: "blur" }
         ],
         audioId: [
-          { required: true, message: '请选择音频向量', trigger: "change" }
+          { required: true, message: this.$t('voicePrintDialog.audioRequired'), trigger: "change" }
         ]
       }
     };

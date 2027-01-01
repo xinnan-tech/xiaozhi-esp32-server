@@ -170,7 +170,7 @@ export default {
             prop: f.key,
             type: f.type === 'dict' ? 'json-textarea' : f.type === 'password' ? 'password' : (f.type === 'select' ? 'select' : 'text'),
             options: f.options || [],
-            placeholder: `请输入${f.key}`
+            placeholder: this.$t('modelConfigDialog.inputPlaceholder', { key: f.key })
           }))
         }))
         this.providersLoaded = true
@@ -224,7 +224,7 @@ export default {
           }
           this.formData.configJson[field.prop] = parsed;
         } catch (e) {
-          this.$message.error('必须输入字典格式（如 {"key":"value"}）');
+          this.$message.error(this.$t('addModelDialog.dictFormatRequired'));
           this.saving = false;
           return;
         }

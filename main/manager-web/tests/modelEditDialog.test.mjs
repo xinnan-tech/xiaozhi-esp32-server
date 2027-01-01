@@ -28,6 +28,9 @@ beforeEach(() => {
     propsData: { modelType: 'TTS', modelData: { id: 'test-model' } },
   });
   vm.$message = { error: vi.fn() };
+  // vue-i18n is a global plugin in the app; the SFC-less test harness has no
+  // $t, so stub it as an identity-like resolver (returns the key).
+  vm.$t = (key) => key;
   vm.dynamicCallInfoFields = [{ prop: 'prosody', type: 'json-textarea' }];
   saved = vi.fn();
   vm.$on('save', saved);
