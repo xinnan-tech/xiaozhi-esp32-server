@@ -2,15 +2,16 @@
 
 ## 功能简介
 
-联网搜索插件 `web_search` 支持在对话过程中实时联网搜索信息并返回结果。插件支持五个搜索源：秘塔（Metaso）、Tavily、Serply、Outcrawl和SpecStream，用户可根据需要选择其中一个。
+联网搜索插件 `web_search` 支持在对话过程中实时联网搜索信息并返回结果。可选择秘塔（Metaso）、Tavily、Serply、Outcrawl、SpecStream，单模块部署还可选择 Context.dev。
 
 ## API Key申请指南
 
-目前我们适配了`秘塔搜索`、`Tavily搜索`、`Serply搜索`、`Outcrawl搜索`和`SpecStream搜索`。
+各搜索源的特点：
 - Tavily搜索：每个月1000次免费额度。
 - 秘塔搜索：拥有较为优质的国内数据源。
 - Serply搜索：返回谷歌搜索结果，注册赠送2500次免费额度，额度用完后需要付费。
 - Outcrawl搜索：面向AI智能体的网页搜索接口，每月1000 credits免费额度。
+- Context.dev搜索：可在搜索时限定来源域名，返回标题、摘要和可用的发布日期。
 - SpecStream搜索：注册赠送10美元，每条结果带来源链接和摘要，有发布日期时一并返回；每1000次搜索5美元（每次最多10条结果）。
 
 ## API Key申请指南
@@ -48,6 +49,27 @@
 - 复制生成的API Key，这是配置所需的关键信息
 - 接口说明见 [SpecStream文档](https://specstream.ai/search-api)
 
+### 方式六：使用 Context.dev 搜索（仅单模块部署）
+
+- 登录 [Context.dev 控制台](https://www.context.dev/dashboard/api-keys)，如无账号请先注册。
+- 新建专用密钥并复制到 `data/.config.yaml`，不要提交密钥。
+- 接口说明见 [Context.dev 搜索文档](https://docs.context.dev/api-reference/web-scraping/search)。
+
+例如，为 ESP32 助手限定官方文档来源：
+
+```yaml
+plugins:
+  web_search:
+    provider: "contextdev"
+    contextdev_api_key: ""  # 填入专用密钥，不复用其他搜索源的 api_key
+    include_domains: ["espressif.com"]
+    max_results: 3
+```
+
+仅调用搜索工具时向 Context.dev 发送查询词、结果数量（1 到 100）和可选的域名列表。
+`include_domains` 可填写 1 到 100 个域名（不含协议和路径），也允许其子域名；不限制来源时请省略该项。
+部署端控制此列表，模型无法修改。未配置密钥时不发送请求，失败时不自动重试或切换到其他搜索源。
+
 ## 配置方式
 
 ### 方式1. 使用智控台部署（推荐）
@@ -63,8 +85,8 @@
 
 在 `data/.config.yaml` 中配置：
 
-- 将搜索源填入 `provider`，可选值为 `metaso`、`tavily`、`serply`、`outcrawl` 或 `specstream`
-- 将申请到的API Key填入 `api_key`
+- 将搜索源填入 `provider`，可选值为 `metaso`、`tavily`、`serply`、`outcrawl`、`specstream` 或 `contextdev`
+- 将申请到的API Key填入 `api_key`（`contextdev` 请按方式六填写 `contextdev_api_key`）
 
 ```yaml
 plugins:
