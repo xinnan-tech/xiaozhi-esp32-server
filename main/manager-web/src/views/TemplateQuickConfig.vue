@@ -71,6 +71,7 @@ const DEFAULT_MODEL_CONFIG = {
   asrModelId: "ASR_FunASR",
   llmModelId: "LLM_ChatGLMLLM",
   vllmModelId: "VLLM_ChatGLMVLLM",
+  realtimeModelId: "Realtime_none",
   memModelId: "Memory_nomem",
   intentModelId: "Intent_function_call"
 };
@@ -207,6 +208,7 @@ export default {
           asrModelId: templateData.asrModelId || this.form.model.asrModelId,
           llmModelId: templateData.llmModelId || this.form.model.llmModelId,
           vllmModelId: templateData.vllmModelId || this.form.model.vllmModelId,
+          realtimeModelId: templateData.realtimeModelId || this.form.model.realtimeModelId || "Realtime_none",
           memModelId: templateData.memModelId || this.form.model.memModelId,
           intentModelId: templateData.intentModelId || this.form.model.intentModelId
         }

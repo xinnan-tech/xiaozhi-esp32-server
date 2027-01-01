@@ -19,6 +19,7 @@ public class AgentSnapshotDataDTO implements Serializable {
     private String llmModelId;
     private String slmModelId;
     private String vllmModelId;
+    private String realtimeModelId;
     private String ttsModelId;
     private String ttsVoiceId;
     private String ttsLanguage;

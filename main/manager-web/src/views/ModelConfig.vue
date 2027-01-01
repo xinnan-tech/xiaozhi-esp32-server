@@ -43,6 +43,9 @@
           <el-menu-item index="vllm">
             <span class="menu-text">{{ $t("modelConfig.vllm") }}</span>
           </el-menu-item>
+          <el-menu-item index="realtime">
+            <span class="menu-text">{{ $t("modelConfig.realtime") }}</span>
+          </el-menu-item>
           <el-menu-item index="intent">
             <span class="menu-text">{{ $t("modelConfig.intent") }}</span>
           </el-menu-item>

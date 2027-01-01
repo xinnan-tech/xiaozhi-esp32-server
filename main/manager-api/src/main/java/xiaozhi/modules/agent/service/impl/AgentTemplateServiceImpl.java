@@ -68,6 +68,9 @@ public class AgentTemplateServiceImpl extends CrudRepository<AgentTemplateDao, A
             case "VLLM":
                 wrapper.set("vllm_model_id", modelId);
                 break;
+            case "REALTIME":
+                wrapper.set("realtime_model_id", modelId);
+                break;
             case "MEMORY":
                 wrapper.set("mem_model_id", modelId);
                 break;

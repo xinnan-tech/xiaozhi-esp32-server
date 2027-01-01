@@ -277,6 +277,7 @@ public class AgentServiceImpl extends BaseServiceImpl<AgentDao, AgentEntity> imp
 
         // 获取 VLLM 模型名称
         dto.setVllmModelName(modelConfigService.getModelNameById(agent.getVllmModelId()));
+        dto.setRealtimeModelName(modelConfigService.getModelNameById(agent.getRealtimeModelId()));
 
         // 获取记忆模型名称
         dto.setMemModelId(agent.getMemModelId());
@@ -402,6 +403,9 @@ public class AgentServiceImpl extends BaseServiceImpl<AgentDao, AgentEntity> imp
         }
         if (dto.getVllmModelId() != null) {
             existingEntity.setVllmModelId(dto.getVllmModelId());
+        }
+        if (dto.getRealtimeModelId() != null) {
+            existingEntity.setRealtimeModelId(dto.getRealtimeModelId());
         }
         if (dto.getTtsModelId() != null) {
             existingEntity.setTtsModelId(dto.getTtsModelId());
@@ -630,6 +634,10 @@ public class AgentServiceImpl extends BaseServiceImpl<AgentDao, AgentEntity> imp
             entity.setVadModelId(template.getVadModelId());
             entity.setLlmModelId(template.getLlmModelId());
             entity.setVllmModelId(template.getVllmModelId());
+            entity.setRealtimeModelId(
+                    StringUtils.isNotBlank(template.getRealtimeModelId())
+                            ? template.getRealtimeModelId()
+                            : "Realtime_none");
             entity.setTtsModelId(template.getTtsModelId());
 
             if (template.getTtsVoiceId() == null && template.getTtsModelId() != null) {

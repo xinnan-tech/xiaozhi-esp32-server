@@ -12,6 +12,14 @@ async def handleAbortMessage(conn: "ConnectionHandler", from_device: bool = True
     """
     conn.logger.bind(tag=TAG).info("Abort message received")
 
+    # 端到端实时语音模式直接交给 RealtimeProvider 处理打断
+    if getattr(conn, "realtime_mode", False) and getattr(conn, "realtime", None) is not None:
+        conn.close_after_chat = False
+        conn.client_abort = True
+        await conn.realtime.on_abort()
+        conn.logger.bind(tag=TAG).info("Abort message received-end (realtime)")
+        return
+
     # 残留判定：abort 归属的播报轮次（audio_flow_control["sentence_id"]）不是当前轮次则丢弃；
     # 不可用 client_is_speaking（新一轮开始后恒为 True），代价是思考期的真打断也会被丢弃。
     if from_device:

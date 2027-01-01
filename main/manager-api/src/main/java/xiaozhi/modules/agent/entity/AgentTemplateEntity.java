@@ -56,6 +56,11 @@ public class AgentTemplateEntity implements Serializable {
     private String vllmModelId;
 
     /**
+     * 实时语音模型标识
+     */
+    private String realtimeModelId;
+
+    /**
      * 语音合成模型标识
      */
     private String ttsModelId;

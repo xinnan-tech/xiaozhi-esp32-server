@@ -238,6 +238,8 @@ end_prompt:
 
 # 具体处理时选择的模块(The module selected for specific processing)
 selected_module:
+  # 端到端实时语音模型（选中非 none 时，将自动跳过 VAD/ASR/TTS 走端到端实时语音对话）
+  Realtime: Realtime_none
   # 语音活动检测模块，默认使用SileroVAD模型
   VAD: SileroVAD
   # 语音识别模块，默认使用FunASR本地模型
@@ -1189,3 +1191,71 @@ TTS:
     # speed: 50  # 语速：0-100
     # pitch: 50  # 语调：0-100
     # language: "中文"  # 指定输出语种,如:中文、英语、日语、韩语等,请根据所选音色支持的语言进行设置,不填则默认为中文
+
+Realtime:
+  # 默认关闭实时语音，走传统级联模式（VAD + ASR + LLM + TTS）
+  Realtime_none:
+    type: none
+  # Google Gemini Live 端到端实时语音
+  GeminiLiveRealtime:
+    type: gemini_live
+    # 可在 https://aistudio.google.com/apikey 获取
+    api_key: 你的api_key
+    model_name: gemini-4-live
+    # 可选音色：Aoede / Puck / Charon / Kore / Fenrir / Zephyr
+    voice: Aoede
+    api_version: v1alpha
+    enable_google_search: false
+    enable_tools: true
+    http_proxy: ""
+    https_proxy: ""
+  # OpenAI Realtime API
+  OpenAIRealtime:
+    type: openai_realtime
+    ws_url: wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview
+    api_key: 你的api_key
+    model_name: gpt-4o-realtime-preview
+    voice: alloy
+    enable_tools: true
+    input_sample_rate: 24000
+    output_sample_rate: 24000
+    turn_detection_threshold: 0.5
+    silence_duration_ms: 500
+    http_proxy: ""
+  # 智谱 GLM-Realtime（兼容 OpenAI Realtime 协议，国内直连）
+  GLMRealtime:
+    type: openai_realtime
+    ws_url: wss://open.bigmodel.cn/api/paas/v4/realtime
+    api_key: 你的api_key
+    model_name: glm-realtime-flash
+    voice: tongtong
+    enable_tools: true
+    input_sample_rate: 16000
+    output_sample_rate: 24000
+    turn_detection_threshold: 0.5
+    silence_duration_ms: 500
+    http_proxy: ""
+  # 阿里通义千问 Qwen-Audio-3.1-Live 全双工实时语音（国内直连免代理）
+  QwenAudioLive:
+    type: qwen_live
+    ws_url: wss://dashscope.aliyuncs.com/api-ws/v1/realtime?model=qwen-audio-3.1-live
+    api_key: 你的api_key
+    session_model: qwen-audio-4.0-realtime-preview
+    # 可选音色：yunshu / zhixia / xiaoman / wanfeng
+    voice: yunshu
+    enable_tools: true
+    output_sample_rate: 24000
+    http_proxy: ""
+  # 阿里通义千问 Qwen-Omni-Realtime（兼容 OpenAI Realtime 协议，国内直连）
+  QwenOmniRealtime:
+    type: openai_realtime
+    ws_url: wss://dashscope.aliyuncs.com/api-ws/v1/realtime?model=qwen-omni-turbo-realtime
+    api_key: 你的api_key
+    model_name: qwen-omni-turbo-realtime
+    voice: Chelsie
+    enable_tools: true
+    input_sample_rate: 16000
+    output_sample_rate: 24000
+    turn_detection_threshold: 0.5
+    silence_duration_ms: 500
+    http_proxy: ""

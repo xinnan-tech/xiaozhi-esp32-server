@@ -32,6 +32,9 @@ public class AgentDTO {
     @Schema(description = "视觉模型名称", example = "vllm_model_01")
     private String vllmModelName;
 
+    @Schema(description = "实时语音模型名称", example = "Realtime_GeminiLive")
+    private String realtimeModelName;
+
     @Schema(description = "记忆模型ID", example = "mem_model_01")
     private String memModelId;
 
