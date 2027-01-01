@@ -217,6 +217,24 @@ export default {
     }
     request.send();
   },
+  // 测试模型配置连通性
+  testModel(id, callback, failCallback) {
+    RequestService.sendRequest()
+      .url(`${getServiceUrl()}/models/${id}/test`)
+      .method('POST')
+      .success((res) => {
+        RequestService.clearRequestTime()
+        callback(res)
+      })
+      .fail((err) => {
+        RequestService.clearRequestTime()
+        if (failCallback) failCallback(err)
+      })
+      .networkFail((err) => {
+        RequestService.clearRequestTime()
+        if (failCallback) failCallback(err)
+      }).send()
+  },
   // 获取单个模型配置
   getModelConfig(id, callback) {
     RequestService.sendRequest()
